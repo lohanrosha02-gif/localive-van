@@ -388,6 +388,31 @@ function sample(pos) {
   };
 }
 const geoOpts = { enableHighAccuracy: true, maximumAge: 0, timeout: 16000 };
+function firstAccurateFix() {
+  return new Promise((resolve, reject) => {
+    let id = null, done = false;
+    const finish = (error, position) => {
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      if (id !== null) navigator.geolocation.clearWatch(id);
+      error ? reject(error) : resolve(position);
+    };
+    const deadline = setTimeout(() => finish(Error("GPS ainda impreciso ou indisponível. Ative a localização precisa e teste em local aberto.")), 25000);
+    try {
+      id = navigator.geolocation.watchPosition((p) => {
+        if (sample(p)) finish(null, p);
+        else msg("Aguardando GPS de alta precisão: ±" + Math.round(p.coords.accuracy) + " m.");
+      }, (e) => {
+        if (e.code === 1) finish(Error("Permita o acesso à localização precisa para iniciar a viagem."));
+        else msg("Aguardando uma posição GPS válida…");
+      }, geoOpts);
+      if (done) navigator.geolocation.clearWatch(id);
+    } catch (e) {
+      finish(e);
+    }
+  });
+}
 function acceptPosition(pos) {
   if (!open) return;
   lastReading = Date.now();
@@ -397,11 +422,16 @@ function acceptPosition(pos) {
     if (!gps) telemetry();
     return;
   }
+  if (!navigator.onLine || (pendingFix && Date.parse(pendingFix.at) >= Date.parse(p.at))) return;
   pendingFix = p;
   pump();
 }
 function pump() {
   if (sending || !pendingFix || !open) return;
+  if (!navigator.onLine || Date.now() - Date.parse(pendingFix.at) > 8000) {
+    pendingFix = null;
+    return;
+  }
   const p = pendingFix,
     epoch = trackEpoch,
     t = trip;
@@ -475,20 +505,7 @@ $("start").onclick = () =>
       throw Error("Abra o link HTTPS em um aparelho com GPS.");
     const epoch = sessionEpoch;
     msg("Buscando a primeira posição de GPS…");
-    const first = await new Promise((res, rej) =>
-      navigator.geolocation.getCurrentPosition(
-        res,
-        (e) =>
-          rej(
-            Error(
-              e.code === 1
-                ? "Permita o acesso à localização para iniciar a viagem."
-                : "GPS indisponível. Tente novamente em local aberto.",
-            ),
-          ),
-        geoOpts,
-      ),
-    );
+    const first = await firstAccurateFix();
     if (!sample(first))
       throw Error(
         "A primeira leitura está imprecisa ou atrasada. Aguarde o GPS e tente iniciar novamente.",
@@ -518,7 +535,10 @@ $("start").onclick = () =>
     setPins(trip.stops);
     msg("");
     renderRoute();
-    acceptPosition(first);
+    // The server starts the trip after the initial fix. Do not submit an
+    // initial position that became stale while opening the trip.
+    if (Date.now() - first.timestamp <= 2000) acceptPosition(first);
+    lastReading = 0;
     gpsWatch = navigator.geolocation.watchPosition(
       acceptPosition,
       (e) => {
@@ -1067,6 +1087,7 @@ async function poll() {
   }
 }
 window.addEventListener("offline", () => {
+  pendingFix = null;
   clearGPS("Sem internet.");
   resetLine();
   if (page === "rider") renderRider();
@@ -1074,7 +1095,11 @@ window.addEventListener("offline", () => {
 });
 window.addEventListener("online", () => {
   if (access) schedulePoll(0);
-  if (open) msg("Conexão restabelecida. Aguardando GPS recente.");
+  if (open) {
+    pendingFix = null;
+    lastReading = 0;
+    msg("Conexão restabelecida. Aguardando GPS recente.");
+  }
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
