@@ -1,0 +1,24 @@
+name: Verificar LocaLive
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Verificar JavaScript
+        run: |
+          for f in app/*.js sw.js tests/*.js; do node --check "$f" || exit 1; done
+      - run: npm ci
+      - run: npm test
+      - name: Diagnóstico público do backend (sem dados de passageiros)
+        run: node scripts/check-backend.mjs
