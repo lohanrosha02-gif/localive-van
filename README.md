@@ -1,0 +1,26 @@
+# LocaLive Van
+
+Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste repositório e o projeto Supabase `zcazqbwtqyehwjzihusg`.
+
+## Uso
+
+1. O motorista entra com o e-mail e a senha cadastrados, abre **Passageiros**, confere os pontos de embarque no mapa e ajusta a ordem de busca.
+2. Ao iniciar a viagem, permite o GPS e mantém a página aberta no aparelho transmissor. A linha roxa acompanha as ruas até o próximo passageiro.
+3. O convite individual fica em **Passageiros**. Quem recebe um convite geral escolhe o próprio nome e informa o código entregue pelo motorista. Para receber push com o site fechado, o passageiro ativa os avisos no seu aparelho durante aquela viagem.
+4. O painel **Relatórios** permite consultar, corrigir e exportar as viagens. A saída automática registra uma parada concluída com embarque a confirmar. A confirmação de embarque ou ausência pode ser feita com o veículo parado ou no relatório.
+
+## Ativação do backend existente
+
+A liberação da versão usa a atualização transacional `upgrade-v6.sql` e a Edge Function `van-service` de `supabase/functions/van-service/index.ts`. Aplique no projeto indicado acima com uma conexão administrativa. O SQL contempla a instalação incompleta das versões v3–v5 e pode ser reaplicado. A função usa as credenciais fornecidas pelo ambiente do Supabase. As chaves VAPID são geradas na primeira inscrição e persistidas no esquema privado. Em `supabase/config.toml`, a verificação individual acontece na função para aceitar tanto o motorista autenticado como o convite de passageiro. A credencial administrativa existe apenas no servidor.
+
+Antes da ativação, a interface reconhece o banco anterior e permite ao motorista consultar os passageiros e o histórico. A ativação libera as escritas e o acompanhamento individual. Uma verificação administrativa de leitura pode consultar as colunas em `information_schema.columns`, as políticas em `pg_policies` e as rotinas em `pg_proc`.
+
+## Mapa e rastreamento
+
+A malha local licenciada sob ODbL cobre a região descrita em [Dados cartográficos](data/fonte.md). O roteador considera o sentido das vias, acessos, barreiras e conversões cadastradas. Para ampliar a cobertura, a operadora pode definir `OSRM_BASE_URL` nos segredos da Edge Function com o endereço HTTPS do próprio serviço OSRM autorizado. A malha local funciona sem essa configuração. O mapa tenta MapLibre com OpenFreeMap e usa Leaflet com mosaicos OpenStreetMap em aparelhos sem WebGL. A busca de endereços combina Photon e o índice local de ruas. Quando a numeração é incerta, o motorista confirma o marcador.
+
+O servidor rejeita leituras antigas, imprecisas, fora de ordem ou com saltos incompatíveis. A página remove posições com mais de 15 segundos. A chegada automática exige pelo menos quatro segundos de baixa velocidade e boa precisão dentro de 50 m. A saída exige movimento persistente. Intervalos sem sinal ficam sinalizados para revisão. O aviso de 200 m se refere à próxima parada. O horário do aviso é o disparo da aproximação. A aceitação pelo serviço de push é registrada à parte e a apresentação depende do sistema do passageiro.
+
+## Verificação
+
+`npm ci` e `npm test` executam os testes de roteamento, atualização do banco, permissões e fluxo da viagem com PostgreSQL isolado. Os dados usados nos testes ficam fora do projeto de produção.

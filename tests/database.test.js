@@ -1,0 +1,205 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+const file = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const first = "10000000-0000-4000-8000-000000000001",
+  second = "20000000-0000-4000-8000-000000000002";
+const aId = "30000000-0000-4000-8000-000000000001",
+  bId = "30000000-0000-4000-8000-000000000002";
+const bootstrap = `create role anon;create role authenticated;create role service_role bypassrls;
+ create schema auth;create table auth.users(id uuid primary key);
+ create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+ create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+ insert into auth.users values ('${first}'),('${second}');`;
+async function setup(legacy) {
+  const db = new PGlite();
+  await db.exec(bootstrap);
+  if (legacy) {
+    await db.exec(file("upgrade-v3.sql"));
+    await db.exec(
+      `insert into public.van_passengers(id,driver_id,name,latitude,longitude) values ('${aId}','${first}','Parada A',-7.217,-35.883);`,
+    );
+    if (legacy === 5) {
+      await db.exec(
+        "create table public.van_locations(driver_id uuid primary key,share_token uuid,active boolean,latitude float8,longitude float8,speed float8,accuracy float8,heading float8,updated_at timestamptz);",
+      );
+      await db.exec(file("upgrade-v4.sql"));
+      await db.exec(file("upgrade-v5.sql"));
+    }
+  }
+  await db.exec(file("upgrade-v6.sql"));
+  await db.exec(file("upgrade-v6.sql"));
+  return db;
+}
+test("single upgrade installs on an empty schema and on v5 with its legacy grants", async () => {
+  for (const legacy of [0, 5]) {
+    const db = await setup(legacy);
+    await db.exec("set role anon");
+    await assert.rejects(db.query("select name from public.van_passengers"));
+    await assert.rejects(db.query("select latitude from public.van_locations"));
+    await db.close();
+  }
+});
+test("v3 data, ordered roster, private access, GPS, alerts, wait, correction, close and history", async () => {
+  const db = await setup(3);
+  const rpc = async (name, op, a = {}) =>
+    (
+      await db.query("select public." + name + "($1,$2::jsonb) as v", [
+        op,
+        JSON.stringify(a),
+      ])
+    ).rows[0].v;
+  const role = async (r, uid) => {
+    await db.exec("reset role;set role " + r);
+    await db.query("select set_config('test.uid',$1,false)", [uid || ""]);
+  };
+  const d = (op, a) => rpc("van_driver", op, a),
+    p = (op, a) => rpc("van_passenger", op, a),
+    w = (op, a) => rpc("van_push_worker", op, a);
+  await role("authenticated", first);
+  let snap = await d("snapshot");
+  assert.equal(snap.people[0].id, aId);
+  let roster = await d("roster", {
+    op: "save",
+    id: aId,
+    version: snap.version,
+    order: 1,
+    name: "Parada A",
+    address: "Ponto A",
+    latitude: -7.217,
+    longitude: -35.883,
+  });
+  roster = await d("roster", {
+    op: "save",
+    id: bId,
+    version: roster.version,
+    order: 1,
+    name: "Parada B",
+    address: "Ponto B",
+    latitude: -7.22,
+    longitude: -35.893,
+  });
+  assert.deepEqual(
+    roster.people.map((x) => x.id),
+    [bId, aId],
+  );
+  roster = await d("roster", {
+    op: "move",
+    id: aId,
+    version: roster.version,
+    order: 1,
+  });
+  assert.deepEqual(
+    roster.people.map((x) => x.id),
+    [aId, bId],
+  );
+  await assert.rejects(
+    d("roster", { op: "remove", id: aId, version: "stale" }),
+  );
+  const sender = crypto.randomUUID();
+  snap = await d("open", { sender });
+  const trip = snap.trip.id,
+    van = snap.trip.share_id,
+    code = roster.people[0].pickup_token,
+    access = { van, code, passenger: aId };
+  assert.equal((await d("open", { sender })).trip.id, trip);
+  await assert.rejects(d("open", { sender: crypto.randomUUID() }));
+  await role("authenticated", second);
+  assert.equal((await d("snapshot")).trip, null);
+  await assert.rejects(d("close", { trip }));
+  await role("anon");
+  const choices = await p("choices", { van });
+  assert.deepEqual(Object.keys(choices[0]).sort(), ["id", "name", "order"]);
+  await assert.rejects(p("view", { ...access, passenger: bId }));
+  await assert.rejects(w("keys"));
+  await assert.rejects(d("snapshot"));
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/fixture",
+    keys: { p256dh: "x".repeat(87), auth: "x".repeat(22) },
+  };
+  await p("subscribe", { ...access, subscription });
+  assert.equal((await p("view", access)).location, null);
+  await role("service_role");
+  await w("keys", {
+    new: { publicKey: "test-public", privateKey: "test-private" },
+  });
+  assert.equal((await w("keys")).publicKey, "test-public");
+  await role("authenticated", first);
+  const now = Date.now(),
+    at = (off) => new Date(now + off * 1000).toISOString(),
+    fix = (off, speed = 0, lng = -35.883, extra = {}) => ({
+      trip,
+      sender,
+      at: at(off),
+      latitude: -7.217,
+      longitude: lng,
+      speed,
+      accuracy: 4,
+      ...extra,
+    });
+  await role("postgres");
+  await db.query("update public.van_trips set started_at=$1 where id=$2", [
+    at(-60),
+    trip,
+  ]);
+  await role("authenticated", first);
+  await assert.rejects(d("gps", fix(-35)));
+  await assert.rejects(d("gps", fix(-8, 0, -35.883, { accuracy: 90 })));
+  let v = await d("gps", fix(-8));
+  assert.equal(v.dispatch, true);
+  assert.ok(v.trip.stops[0].notified_at);
+  assert.equal(v.trip.stops[1].notified_at, undefined);
+  assert.equal((await d("gps", fix(-8))).accepted, false);
+  await assert.rejects(d("gps", fix(-7, 0, -36.883)));
+  v = await d("gps", fix(-4));
+  assert.equal(v.trip.stops[0].state, "waiting");
+  assert.equal(v.trip.stops[0].wait_s, 4);
+  await role("anon");
+  const view = await p("view", access);
+  assert.equal(view.stop.id, aId);
+  assert.ok(view.location);
+  assert.ok(!JSON.stringify(view).includes("Parada B"));
+  await role("service_role");
+  const job = await w("claim", { trip });
+  assert.ok(job.claim);
+  assert.equal(await w("claim", { trip }), null);
+  await w("ack", {
+    trip,
+    passenger: aId,
+    claim: job.claim,
+    status: "sent",
+    endpoint: subscription.endpoint,
+  });
+  assert.equal(await w("claim", { trip }), null);
+  await role("authenticated", first);
+  await d("gps", fix(-3, 0));
+  await d("gps", fix(-2, 3, -35.88295));
+  v = await d("gps", fix(1, 3, -35.8828));
+  assert.equal(v.trip.stops[0].state, "unconfirmed");
+  assert.ok(v.trip.distance_m > 0);
+  const end = await d("close", { trip });
+  assert.ok(end.ended_at);
+  await d("close", { trip });
+  await assert.rejects(d("gps", fix(2)));
+  const corrected = await d("correct", {
+    trip,
+    passenger: aId,
+    state: "boarded",
+    arrival: at(-8),
+    departure: at(-2),
+  });
+  assert.equal(corrected.stops[0].wait_s, 6);
+  assert.equal((await d("history"))[0].stops[0].state, "boarded");
+  roster = await d("roster", {
+    op: "remove",
+    id: aId,
+    version: roster.version,
+  });
+  assert.equal(roster.people.length, 1);
+  assert.equal((await d("history"))[0].stops.length, 2);
+  await role("anon");
+  await assert.rejects(p("view", access));
+  await assert.rejects(p("choices", { van }));
+  await db.close();
+});
