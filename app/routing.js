@@ -2,30 +2,47 @@ import { along } from "./roads.js";
 let worker,
   seq = 0;
 const jobs = new Map();
-function disconnect(error) {
-  worker?.terminate();
+function disconnect(error, instance = worker) {
+  if (!instance || worker !== instance) return;
   worker = null;
-  for (const job of jobs.values()) job.reject(error);
+  instance.terminate();
+  for (const job of jobs.values()) {
+    clearTimeout(job.timer);
+    job.reject(error);
+  }
   jobs.clear();
 }
-export function roads(type, params) {
+export async function roads(type, params) {
   if (!worker) {
-    worker = new Worker(new URL("./roads-worker.js", import.meta.url), {
+    const instance = new Worker(new URL("./roads-worker.js", import.meta.url), {
       type: "module",
     });
-    worker.onmessage = ({ data }) => {
+    worker = instance;
+    instance.onmessage = ({ data }) => {
+      if (worker !== instance) return;
       const job = jobs.get(data.id);
       if (!job) return;
       jobs.delete(data.id);
+      clearTimeout(job.timer);
       data.error ? job.reject(Error(data.error)) : job.resolve(data.value);
     };
-    worker.onerror = () =>
-      disconnect(Error("Não foi possível iniciar o cálculo pelas ruas."));
+    instance.onerror = () =>
+      disconnect(Error("Não foi possível iniciar o cálculo pelas ruas."), instance);
+    instance.onmessageerror = () =>
+      disconnect(Error("Falha ao ler a malha de ruas. Tente novamente."), instance);
   }
+  const instance = worker;
   return new Promise((resolve, reject) => {
     const id = ++seq;
-    jobs.set(id, { resolve, reject });
-    worker.postMessage({ id, type, ...params });
+    const timer = setTimeout(() => {
+      disconnect(Error("O cálculo pelas ruas demorou demais. Tentando novamente."), instance);
+    }, 25000);
+    jobs.set(id, { resolve, reject, timer });
+    try {
+      instance.postMessage({ id, type, ...params });
+    } catch (e) {
+      disconnect(Error("Não foi possível enviar o pedido de rota."), instance);
+    }
   });
 }
 export function routeReadout(plan, p, stops) {
