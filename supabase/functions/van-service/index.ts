@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       if (!ctx.stops.length)
         return reply({ message: "Paradas concluídas." }, 409);
       const coords = [ctx.origin, ...ctx.stops]
-        .map((p) => p.join(","))
+        .map((p: number[]) => p.join(","))
         .join(";");
       const routeURL =
         host.replace(/\/$/, "") +

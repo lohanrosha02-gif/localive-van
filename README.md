@@ -13,7 +13,7 @@ Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste
 
 A liberação da versão usa a atualização transacional `upgrade-v6.sql` e a Edge Function `van-service` de `supabase/functions/van-service/index.ts`. Aplique no projeto indicado acima com uma conexão administrativa. O SQL contempla a instalação incompleta das versões v3–v5 e pode ser reaplicado. A função usa as credenciais fornecidas pelo ambiente do Supabase. As chaves VAPID são geradas na primeira inscrição e persistidas no esquema privado. Em `supabase/config.toml`, a verificação individual acontece na função para aceitar tanto o motorista autenticado como o convite de passageiro. A credencial administrativa existe apenas no servidor.
 
-Antes da ativação, a interface reconhece o banco anterior e permite ao motorista consultar os passageiros e o histórico. A ativação libera as escritas e o acompanhamento individual. Uma verificação administrativa de leitura pode consultar as colunas em `information_schema.columns`, as políticas em `pg_policies` e as rotinas em `pg_proc`.
+Antes da ativação, a interface reconhece o banco anterior e permite ao motorista consultar os passageiros e o histórico e encerrar uma viagem anterior ainda aberta. A ativação libera as escritas e o acompanhamento individual. Uma verificação administrativa de leitura pode consultar as colunas em `information_schema.columns`, as políticas em `pg_policies` e as rotinas em `pg_proc`.
 
 ## Mapa e rastreamento
 

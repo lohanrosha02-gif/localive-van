@@ -6,6 +6,7 @@ import {
   logout,
   signed,
   oldRecords,
+  closeOlderTrip,
 } from "./api.js";
 import {
   $,
@@ -55,6 +56,7 @@ let page = "home",
   authMode = false;
 let gps = null,
   gpsTime = 0,
+  lastTimestamp = null,
   gpsNote = "",
   gpsWatch = null,
   open = false,
@@ -210,6 +212,7 @@ function telemetry() {
   const now = Date.now(),
     age = gps ? (now - gpsTime) / 1000 : Infinity;
   if (gps && age > 15) {
+    gpsNote = "Sinal perdido. Aguardando GPS recente.";
     gps = null;
     setFix(null);
     if (page === "route") {
@@ -246,7 +249,7 @@ function telemetry() {
       "Precisão",
       Number.isFinite(p?.accuracy) ? "±" + Math.round(p.accuracy) + " m" : "—",
     ],
-    ["Última posição", p ? stamp(p.updated_at) : "—"],
+    ["Última posição", stamp(lastTimestamp)],
   ]) {
     el("dt", name, dl);
     el("dd", v, dl);
@@ -256,13 +259,15 @@ function renderRoute() {
   const list = pendingStops(),
     next = list[0],
     p = next || (!trip ? people[0] : null);
-  $("route-summary").textContent = legacy
-    ? "Aguardando atualização do banco"
-    : trip
-      ? open
-        ? "Viagem em andamento"
-        : "Viagem aberta neste cadastro"
-      : "Viagem ainda não iniciada";
+  $("route-summary").textContent = ending
+    ? "Encerramento pendente de confirmação no servidor"
+    : legacy
+      ? "Aguardando atualização do banco"
+      : trip
+        ? open
+          ? "Viagem em andamento"
+          : "Viagem aberta neste cadastro"
+        : "Viagem ainda não iniciada";
   $("next-name").textContent =
     p?.name ||
     (trip || people.length
@@ -286,8 +291,8 @@ function renderRoute() {
     ? "Retomar GPS neste aparelho"
     : "Iniciar viagem";
   $("start").disabled = !people.length && !trip;
-  $("end").hidden = !trip || Boolean(legacy);
-  $("share").hidden = !trip?.share_id;
+  $("end").hidden = !trip;
+  $("share").hidden = ending || !trip?.share_id;
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
   if (next && trip) {
     $("wait-title").textContent = next.arrived_at
@@ -387,10 +392,35 @@ function sample(pos) {
     at: new Date(pos.timestamp).toISOString(),
   };
 }
+function motionFromFix(previous, p) {
+  const next = { ...p, updated_at: p.at };
+  if (!previous) return next;
+  const dt = (Date.parse(p.at) - Date.parse(previous.updated_at)) / 1000;
+  if (dt <= 0 || dt > 8) return next;
+  const distance = metres(coords(previous), coords(p));
+  if (distance < Math.max(5, p.accuracy, previous.accuracy)) return next;
+  if (next.speed == null && distance / dt <= 55) next.speed = distance / dt;
+  if (next.heading == null) {
+    const rad = Math.PI / 180,
+      delta = (p.longitude - previous.longitude) * rad,
+      a = previous.latitude * rad,
+      b = p.latitude * rad;
+    next.heading =
+      (Math.atan2(
+        Math.sin(delta) * Math.cos(b),
+        Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(delta),
+      ) /
+        rad +
+        360) %
+      360;
+  }
+  return next;
+}
 const geoOpts = { enableHighAccuracy: true, maximumAge: 0, timeout: 16000 };
 function firstAccurateFix() {
   return new Promise((resolve, reject) => {
-    let id = null, done = false;
+    let id = null,
+      done = false;
     const finish = (error, position) => {
       if (done) return;
       done = true;
@@ -398,15 +428,37 @@ function firstAccurateFix() {
       if (id !== null) navigator.geolocation.clearWatch(id);
       error ? reject(error) : resolve(position);
     };
-    const deadline = setTimeout(() => finish(Error("GPS ainda impreciso ou indisponível. Ative a localização precisa e teste em local aberto.")), 25000);
+    const deadline = setTimeout(
+      () =>
+        finish(
+          Error(
+            "GPS ainda impreciso ou indisponível. Ative a localização precisa e teste em local aberto.",
+          ),
+        ),
+      25000,
+    );
     try {
-      id = navigator.geolocation.watchPosition((p) => {
-        if (sample(p)) finish(null, p);
-        else msg("Aguardando GPS de alta precisão: ±" + Math.round(p.coords.accuracy) + " m.");
-      }, (e) => {
-        if (e.code === 1) finish(Error("Permita o acesso à localização precisa para iniciar a viagem."));
-        else msg("Aguardando uma posição GPS válida…");
-      }, geoOpts);
+      id = navigator.geolocation.watchPosition(
+        (p) => {
+          if (sample(p)) finish(null, p);
+          else
+            msg(
+              "Aguardando GPS de alta precisão: ±" +
+                Math.round(p.coords.accuracy) +
+                " m.",
+            );
+        },
+        (e) => {
+          if (e.code === 1)
+            finish(
+              Error(
+                "Permita o acesso à localização precisa para iniciar a viagem.",
+              ),
+            );
+          else msg("Aguardando uma posição GPS válida…");
+        },
+        geoOpts,
+      );
       if (done) navigator.geolocation.clearWatch(id);
     } catch (e) {
       finish(e);
@@ -422,7 +474,11 @@ function acceptPosition(pos) {
     if (!gps) telemetry();
     return;
   }
-  if (!navigator.onLine || (pendingFix && Date.parse(pendingFix.at) >= Date.parse(p.at))) return;
+  if (
+    !navigator.onLine ||
+    (pendingFix && Date.parse(pendingFix.at) >= Date.parse(p.at))
+  )
+    return;
   pendingFix = p;
   pump();
 }
@@ -442,8 +498,9 @@ function pump() {
       const data = await driver("gps", { ...p, trip: t.id, sender, estimates });
       if (!open || epoch !== trackEpoch || !data.accepted) return;
       trip = data.trip;
-      gps = { ...p, updated_at: p.at };
+      gps = motionFromFix(gps, p);
       gpsTime = Date.parse(p.at);
+      lastTimestamp = p.at;
       gpsNote = "";
       if (Date.now() - gpsTime > 15000) {
         clearGPS("Posição recebida com atraso.");
@@ -574,18 +631,27 @@ $("end").onclick = () =>
     ending = true;
     trackEpoch++;
     pendingFix = null;
-    if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+    try {
+      if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+    } catch {}
     gpsWatch = null;
-    await wake?.release().catch(() => {});
-    await sending;
+    try {
+      wake?.release().catch(() => {});
+    } catch {}
     clearGPS("Transmissão interrompida.");
     resetLine();
+    renderRoute();
+    await sending;
     try {
-      await driver("close", { trip: trip.id });
+      if (legacy) {
+        await closeOlderTrip(trip.id);
+        legacy = (await oldRecords()).history;
+      } else await driver("close", { trip: trip.id });
       trip = null;
       ending = false;
       msg("Viagem finalizada e salva.");
       setPins(people);
+      if (page === "reports") change("reports");
     } catch {
       msg(
         "GPS interrompido. O encerramento no servidor está pendente. Toque em Finalizar viagem ao reconectar.",
@@ -682,6 +748,11 @@ $("p-address").oninput = () => {
         choose(item.xy);
         out.replaceChildren();
       });
+    if (items[0].broader) {
+      $("point-hint").textContent =
+        "Busca ampliada para outras cidades. Escolha o resultado e confira o ponto no mapa.";
+      return;
+    }
     choose(items[0].xy);
     $("point-hint").textContent =
       "Confira o primeiro resultado no mapa. Você pode escolher outro ou arrastar o marcador.";
@@ -793,6 +864,7 @@ function renderRoster() {
 }
 function resetViewer() {
   viewEpoch++;
+  lastTimestamp = null;
   clearTimeout(viewerTimer);
   access = null;
   own = null;
@@ -1022,6 +1094,7 @@ function applyView(data, networkMs = 0) {
   else {
     gps = p;
     gpsTime = Date.now() - age;
+    lastTimestamp = p.updated_at;
     gpsNote = "";
     setFix(p);
   }

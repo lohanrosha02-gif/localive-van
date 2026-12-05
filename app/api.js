@@ -106,11 +106,73 @@ export async function oldRecords() {
       "/rest/v1/van_passengers?select=id,name,latitude,longitude,created_at&order=created_at",
       { access },
     );
-  return {
-    people: list,
-    history: await request(
-      "/rest/v1/van_trips?select=id,started_at,ended_at,stops&order=started_at.desc&limit=75",
+  let before = "",
+    history = [];
+  for (;;) {
+    const rows = await request(
+      "/rest/v1/van_trips?select=id,started_at,ended_at,stops&order=started_at.desc,id.desc&limit=100" +
+        before,
       { access },
-    ),
-  };
+    );
+    history.push(...rows);
+    if (rows.length < 100) break;
+    const last = rows.at(-1),
+      time = encodeURIComponent(last.started_at);
+    before =
+      "&or=(started_at.lt." +
+      time +
+      ",and(started_at.eq." +
+      time +
+      ",id.lt." +
+      last.id +
+      "))";
+  }
+  return { people: list, history };
+}
+
+export async function closeOlderTrip(id) {
+  const access = await token();
+  const current = await request(
+    "/rest/v1/van_trips?select=id,driver_id,ended_at&id=eq." +
+      encodeURIComponent(id),
+    { access },
+  );
+  if (!current.length) throw Error("Viagem indisponível.");
+  if (current[0].ended_at) return;
+  const end = new Date().toISOString();
+  await request(
+    "/rest/v1/van_locations?driver_id=eq." +
+      encodeURIComponent(current[0].driver_id),
+    {
+      method: "PATCH",
+      access,
+      body: {
+        active: false,
+        share_token: crypto.randomUUID(),
+        latitude: null,
+        longitude: null,
+        speed: null,
+        accuracy: null,
+        heading: null,
+        updated_at: end,
+      },
+    },
+  );
+  const saved = await request(
+    "/rest/v1/van_trips?id=eq." + encodeURIComponent(id) + "&ended_at=is.null",
+    {
+      method: "PATCH",
+      access,
+      headers: { Prefer: "return=representation" },
+      body: { ended_at: end },
+    },
+  );
+  if (!saved?.length) {
+    const rows = await request(
+      "/rest/v1/van_trips?select=ended_at&id=eq." + encodeURIComponent(id),
+      { access },
+    );
+    if (!rows[0]?.ended_at)
+      throw Error("O servidor ainda não confirmou o encerramento.");
+  }
 }

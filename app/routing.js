@@ -27,15 +27,24 @@ export async function roads(type, params) {
       data.error ? job.reject(Error(data.error)) : job.resolve(data.value);
     };
     instance.onerror = () =>
-      disconnect(Error("Não foi possível iniciar o cálculo pelas ruas."), instance);
+      disconnect(
+        Error("Não foi possível iniciar o cálculo pelas ruas."),
+        instance,
+      );
     instance.onmessageerror = () =>
-      disconnect(Error("Falha ao ler a malha de ruas. Tente novamente."), instance);
+      disconnect(
+        Error("Falha ao ler a malha de ruas. Tente novamente."),
+        instance,
+      );
   }
   const instance = worker;
   return new Promise((resolve, reject) => {
     const id = ++seq;
     const timer = setTimeout(() => {
-      disconnect(Error("O cálculo pelas ruas demorou demais. Tentando novamente."), instance);
+      disconnect(
+        Error("O cálculo pelas ruas demorou demais. Tentando novamente."),
+        instance,
+      );
     }, 25000);
     jobs.set(id, { resolve, reject, timer });
     try {
@@ -70,46 +79,54 @@ export function routeReadout(plan, p, stops) {
   }
   return { next: stops[0].id, stops: all };
 }
-export async function searchAddress(address) {
-  const local = roads("search", { address }).catch(() => []);
-  let online = [];
+async function photon(address, nearby) {
+  const q = new URLSearchParams({
+    q: nearby ? address + ", Campina Grande, Paraíba, Brasil" : address,
+    lat: "-7.2306",
+    lon: "-35.8811",
+    limit: "5",
+  });
+  if (nearby) q.set("bbox", "-36.08,-7.38,-35.70,-7.10");
   try {
-    const q = new URLSearchParams({
-      q: address + ", Campina Grande, Paraíba, Brasil",
-      lat: "-7.2306",
-      lon: "-35.8811",
-      bbox: "-36.08,-7.38,-35.70,-7.10",
-      limit: "5",
-    });
     const r = await fetch("https://photon.komoot.io/api/?" + q, {
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(4500),
     });
-    if (r.ok) {
-      const data = await r.json();
-      online = (data.features || [])
-        .filter(
-          (f) =>
-            f.geometry?.type === "Point" &&
-            f.properties?.countrycode?.toLowerCase() === "br" &&
-            (f.properties.street || f.properties.name) &&
-            !["city", "state", "county", "district", "country"].includes(
-              f.properties.type,
-            ),
-        )
-        .map((f) => {
-          const p = f.properties;
-          return {
-            xy: f.geometry.coordinates,
-            label:
-              [p.street || p.name, p.housenumber, p.district, p.city]
-                .filter(Boolean)
-                .join(", ") + (p.housenumber ? "" : " · confira o número"),
-          };
-        });
-    }
-  } catch {}
-  const list = [...online, ...(await local)],
+    if (!r.ok) return [];
+    const data = await r.json();
+    return (data.features || [])
+      .filter(
+        (f) =>
+          f.geometry?.type === "Point" &&
+          f.properties?.countrycode?.toLowerCase() === "br" &&
+          (f.properties.street || f.properties.name) &&
+          !["city", "state", "county", "district", "country"].includes(
+            f.properties.type,
+          ),
+      )
+      .map((f) => {
+        const p = f.properties;
+        return {
+          xy: f.geometry.coordinates,
+          broader: !nearby,
+          label:
+            [p.street || p.name, p.housenumber, p.district, p.city, p.state]
+              .filter(Boolean)
+              .join(", ") + (p.housenumber ? "" : " · confira o número"),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+export async function searchAddress(address) {
+  const [nearby, local] = await Promise.all([
+    photon(address, true),
+    roads("search", { address }).catch(() => []),
+  ]);
+  const list = [...nearby, ...local],
     keys = new Set();
+  if (!list.length && address.includes(","))
+    list.push(...(await photon(address, false)));
   return list
     .filter((c) => {
       const key = c.xy.map((v) => v.toFixed(4)).join();

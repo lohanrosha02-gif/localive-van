@@ -137,19 +137,30 @@
           </form>
         </section>
         <section id="route" hidden>
-          <span class="section-tag">Motorista</span>
-          <h1>Minha viagem</h1>
-          <p id="route-summary"></p>
-          <div class="card next">
-            <span class="section-tag">Próximo embarque</span>
-            <h2 id="next-name">—</h2>
-            <p id="next-address"></p>
-            <div class="metrics">
-              <div><small>Pelas ruas</small><b id="remaining">—</b></div>
-              <div><small>Chegada estimada</small><b id="eta">—</b></div>
-              <div><small>Restantes</small><b id="left">—</b></div>
+          <div id="trip-overview">
+            <span class="section-tag">Motorista</span>
+            <h1>Minha viagem</h1>
+            <p id="route-summary"></p>
+            <div class="card next">
+              <span class="section-tag">Próximo embarque</span>
+              <h2 id="next-name">—</h2>
+              <p id="next-address"></p>
+              <div class="metrics">
+                <div><small>Pelas ruas</small><b id="remaining">—</b></div>
+                <div><small>Chegada estimada</small><b id="eta">—</b></div>
+                <div><small>Restantes</small><b id="left">—</b></div>
+              </div>
+              <p id="road-status" class="detail"></p>
             </div>
-            <p id="road-status" class="detail"></p>
+            <div class="actions">
+              <button id="start" class="primary">Iniciar viagem</button
+              ><button id="end" class="danger" hidden>Finalizar viagem</button>
+            </div>
+            <button id="share" hidden>Copiar convite da viagem</button>
+            <p class="detail" id="driving-note">
+              Durante a viagem, mantenha o GPS permitido e esta página aberta no
+              celular do motorista.
+            </p>
           </div>
           <div class="card" id="wait-card" hidden>
             <h2 id="wait-title"></h2>
@@ -160,15 +171,6 @@
               ><button id="absent">Ausente</button>
             </div>
           </div>
-          <div class="actions">
-            <button id="start" class="primary">Iniciar viagem</button
-            ><button id="end" class="danger" hidden>Finalizar viagem</button>
-          </div>
-          <button id="share" hidden>Copiar convite da viagem</button>
-          <p class="detail" id="driving-note">
-            Durante a viagem, mantenha o GPS permitido e esta página aberta no
-            celular do motorista.
-          </p>
         </section>
         <section id="people" hidden>
           <span class="section-tag">Motorista</span>
@@ -253,7 +255,10 @@
         <p id="map-status" role="status" hidden></p>
         <div class="map-foot">
           <span><i></i> Trajeto pelas ruas</span
-          ><a href="./data/fonte.md">Dados do mapa</a>
+          ><a
+            href="https://github.com/lohanrosha02-gif/localive-van/blob/main/data/fonte.md"
+            >Dados do mapa</a
+          >
         </div>
       </section>
     </main>

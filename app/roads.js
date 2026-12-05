@@ -190,7 +190,7 @@ export class RoadNetwork {
     for (const r of restrictions) {
       const applies =
         r.to === next &&
-        (r.rule.endsWith("u_turn")
+        (r.rule.endsWith("u_turn") && last === next
           ? prev === dest
           : last === next
             ? prev !== dest
