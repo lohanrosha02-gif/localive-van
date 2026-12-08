@@ -38,9 +38,7 @@ self.onmessage = async ({ data: { id, type, points, address } }) => {
             legs.set(key, leg);
           }
         }
-        result.push(
-          i === 1 ? leg : { distance: leg.distance, duration: leg.duration },
-        );
+        result.push(leg);
       } catch (e) {
         if (i === 1) throw e;
         break;

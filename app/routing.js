@@ -15,7 +15,7 @@ function disconnect(error, instance = worker) {
 export async function roads(type, params) {
   if (!worker) {
     const instance = new Worker(
-      new URL("./roads-worker.js?v=20261208", import.meta.url),
+      new URL("./roads-worker.js?v=20261208-mapa", import.meta.url),
       {
         type: "module",
       },

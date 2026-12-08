@@ -12,7 +12,7 @@
     <link rel="icon" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./app/style.css?v=premium-2" />
+    <link rel="stylesheet" href="./app/style.css?v=mapa-registros-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -57,7 +57,7 @@
         <nav id="nav" aria-label="Área do motorista" hidden>
           <button data-page="route">Viagem</button
           ><button data-page="people">Passageiros</button
-          ><button data-page="reports">Relatórios</button>
+          ><button data-page="reports">Registros</button>
         </nav>
         <span class="city"
           ><svg class="icon"><use href="#i-pin" /></svg>Campina Grande
@@ -253,19 +253,22 @@
         <div id="map"></div>
         <p id="map-status" role="status" hidden></p>
         <div class="map-foot">
-          <span><i></i> <span id="map-legend">Trajeto pelas ruas</span></span
-          ><a
+          <div class="map-legend">
+            <span id="map-overview" hidden><i class="map-overview-line" aria-hidden="true"></i> Rota completa</span>
+            <span><i aria-hidden="true"></i> <span id="map-legend">Trajeto pelas ruas</span></span>
+          </div>
+          <a
             href="https://github.com/lohanrosha02-gif/localive-van/blob/main/data/fonte.md"
             >Dados do mapa</a
           >
         </div>
       </section>
     </main>
-    <section id="reports" hidden>
+    <section id="reports" aria-labelledby="reports-title" hidden>
       <div class="report-top">
         <div>
-          <span class="section-tag">Motorista</span>
-          <h1>Relatórios de viagens</h1>
+          <h1 id="reports-title">Registros de viagens</h1>
+          <p class="detail">Consulte os horários, embarques e tempos de espera.</p>
         </div>
         <button id="export">Exportar CSV</button>
       </div>
@@ -277,7 +280,10 @@
             id="filter-person"
             type="search"
             placeholder="Nome do passageiro" /></label
-        ><button class="primary">Filtrar</button>
+        ><div class="filter-actions">
+          <button class="primary">Filtrar</button>
+          <button type="button" id="clear-filters" hidden>Limpar</button>
+        </div>
       </form>
       <p id="report-status" role="status"></p>
       <div id="report-totals" class="stats"></div>
@@ -294,6 +300,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=premium-3"></script>
+    <script type="module" src="./app/main.js?v=mapa-registros-1"></script>
   </body>
 </html>

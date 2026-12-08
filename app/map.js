@@ -9,6 +9,7 @@ let map,
   fix,
   proposal,
   geometry,
+  overview = [],
   selectPoint;
 const xy = (p) => [p.longitude, p.latitude],
   ll = (c) => [c[1], c[0]];
@@ -112,7 +113,7 @@ export function fit(line) {
   const points = line?.length
     ? line
     : [
-        ...(geometry || []),
+        ...(overview.length ? overview.flat() : geometry || []),
         ...stops.map(xy),
         ...(fix ? [xy(fix)] : []),
         ...(proposal ? [proposal] : []),
@@ -137,49 +138,68 @@ export function fit(line) {
     });
 }
 const empty = { type: "FeatureCollection", features: [] };
+const routeStyle = {
+  overview: [
+    { color: "#fff7db", width: 8 },
+    { color: "#090909", width: 5, dash: [1.4, 1.15] },
+  ],
+  pickup: [
+    { color: "#292100", width: 9 },
+    { color: "#ffd21c", width: 6 },
+  ],
+};
 let fallbackLine = [];
-export function setLine(line, frame = false) {
+export function setLine(line, frame = false, fullRoute = []) {
+  const frameNow = frame || fitWhenReady;
   geometry = line;
+  overview = fullRoute;
+  fitWhenReady = Boolean(frameNow && (line || fullRoute.length));
+  document.getElementById("map-overview").hidden = !fullRoute.length;
   if (!loaded) return;
+  const groups = { overview: fullRoute, pickup: line ? [line] : [] };
   if (mode === "gl") {
-    const source = map.getSource("pickup-route");
-    if (!source) return;
-    source.setData(
-      line
-        ? {
-            type: "Feature",
-            properties: {},
-            geometry: { type: "LineString", coordinates: line },
-          }
-        : empty,
-    );
+    for (const [key, lines] of Object.entries(groups))
+      map.getSource(key + "-route")?.setData(
+        lines.length
+          ? {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "MultiLineString", coordinates: lines },
+            }
+          : empty,
+      );
   } else {
     fallbackLine.forEach((l) => l.remove());
     fallbackLine = [];
-    if (line)
-      for (const [color, weight] of [
-        ["#292100", 8],
-        ["#ffd21c", 5],
-      ])
+    for (const [key, lines] of Object.entries(groups)) {
+      if (!lines.length) continue;
+      const points = lines.map((segment) => segment.map(ll));
+      for (const { color, width, dash } of routeStyle[key])
         fallbackLine.push(
-          L.polyline(line.map(ll), {
+          L.polyline(points, {
             color,
-            weight,
+            weight: width,
+            dashArray: dash?.map((n) => n * width).join(" "),
             opacity: 1,
             interactive: false,
+            lineCap: dash ? "butt" : "round",
           }).addTo(map),
         );
+    }
   }
-  if (line && frame) fit(line);
+  if (fitWhenReady) {
+    fit(fullRoute.length ? fullRoute.flat() : line);
+    fitWhenReady = false;
+  }
 }
+let fitWhenReady = false;
 function ready() {
   loaded = true;
   setPins(stops);
   setFix(fix);
   setDraft(proposal, selectPoint);
-  setLine(geometry);
-  if (geometry) fit(geometry);
-  else if (stops.length) fit();
+  setLine(geometry, false, overview);
+  if (stops.length) fit();
 }
 function raster() {
   if (mode === "raster") return;
@@ -200,10 +220,7 @@ function raster() {
     notice("Não foi possível carregar o mapa.");
     return;
   }
-  map = L.map(container(), { zoomControl: true, preferCanvas: true }).setView(
-    ll(CENTER),
-    13,
-  );
+  map = L.map(container(), { zoomControl: true }).setView(ll(CENTER), 13);
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution:
       '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -255,18 +272,24 @@ export function initMap() {
       map.on("style.load", () => {
         if (mode !== "gl") return;
         clearTimeout(deadline);
-        if (!map.getSource("pickup-route")) {
-          map.addSource("pickup-route", { type: "geojson", data: empty });
-          for (const [id, color, width] of [
-            ["casing", "#292100", 9],
-            ["line", "#ffd21c", 6],
-          ])
+        for (const [key, styles] of Object.entries(routeStyle)) {
+          const source = key + "-route";
+          if (map.getSource(source)) continue;
+          map.addSource(source, { type: "geojson", data: empty });
+          for (const [index, { color, width, dash }] of styles.entries())
             map.addLayer({
-              id: "pickup-route-" + id,
+              id: source + "-" + index,
               type: "line",
-              source: "pickup-route",
-              layout: { "line-cap": "round", "line-join": "round" },
-              paint: { "line-color": color, "line-width": width },
+              source,
+              layout: {
+                "line-cap": dash ? "butt" : "round",
+                "line-join": "round",
+              },
+              paint: {
+                "line-color": color,
+                "line-width": width,
+                ...(dash ? { "line-dasharray": dash } : {}),
+              },
             });
         }
         ready();

@@ -20,7 +20,16 @@ const isoDay = (day, end = false) => {
   const d = new Date(day + "T00:00:00-03:00");
   return new Date(+d + (end ? 86400000 : 0)).toISOString();
 };
-const match = (s, q) => s.name?.toLocaleLowerCase("pt-BR").includes(q);
+const searchText = (value) =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+const dateLabel = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Fortaleza",
+  dateStyle: "medium",
+});
+const timeLabel = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Fortaleza",
+  timeStyle: "short",
+});
 function metrics(t, stops) {
   const waits = stops.map(delaySeconds).filter((x) => x !== null),
     sum = waits.reduce((a, b) => a + b, 0);
@@ -91,10 +100,11 @@ async function refresh() {
   const seq = ++sequence,
     from = $("from").value,
     until = $("until").value,
-    q = $("filter-person").value.trim().toLocaleLowerCase("pt-BR");
+    q = searchText($("filter-person").value.trim());
   if (from && until && from > until)
     throw Error("A data final precisa ser igual ou posterior à inicial.");
   $("report-status").textContent = "Consultando histórico…";
+  $("clear-filters").hidden = !(from || until || q);
   $("export").disabled = true;
   let all = [];
   if (cached)
@@ -121,19 +131,39 @@ async function refresh() {
   shown = all
     .map((t) => ({
       t,
-      stops: (t.stops || []).filter((s) => !q || match(s, q)),
+      stops: (t.stops || []).filter(
+        (s) => !q || searchText(s.name || "").includes(q),
+      ),
     }))
     .filter((x) => !q || x.stops.length);
   $("report-status").textContent = cached
     ? "Histórico disponível na estrutura anterior. A atualização do banco libera as correções."
-    : !shown.length
-      ? "Nenhuma viagem encontrada para esses filtros."
-      : "";
+    : "";
   const totals = $("report-totals"),
     list = $("report-list");
   totals.replaceChildren();
   list.replaceChildren();
   $("export").disabled = !shown.length;
+  totals.hidden = !shown.length;
+  if (!shown.length) {
+    const empty = el("div", "", list);
+    empty.className = "report-empty";
+    el(
+      "h2",
+      from || until || q
+        ? "Nenhuma viagem encontrada"
+        : "Nenhuma viagem registrada",
+      empty,
+    );
+    el(
+      "p",
+      from || until || q
+        ? "Altere as datas ou o nome e filtre novamente."
+        : "As próximas viagens aparecerão aqui com os detalhes de cada embarque.",
+      empty,
+    );
+    return;
+  }
   const totalWait = shown.reduce((v, x) => v + metrics(x.t, x.stops).sum, 0);
   const known = shown.filter((x) => x.t.distance_m != null);
   for (const [label, v] of [
@@ -153,35 +183,54 @@ async function refresh() {
   }
   for (const { t, stops } of shown) {
     const o = metrics(t, stops),
-      card = el("article", "", list);
+      card = el("details", "", list);
     card.className = "report-card";
-    el("h2", stamp(t.started_at), card);
+    const summary = el("summary", "", card);
+    summary.className = "trip-summary";
+    const when = el("span", "", summary);
+    el("strong", dateLabel.format(new Date(t.started_at)), when);
     el(
-      "p",
-      (t.ended_at ? "Finalizada" : "Em andamento") +
+      "small",
+      timeLabel.format(new Date(t.started_at)) +
         " · " +
         stops.length +
-        " passageiro(s)",
-      card,
+        (stops.length === 1 ? " passageiro" : " passageiros"),
+      when,
     );
-    el(
-      "p",
-      "Fim " +
-        stamp(t.ended_at) +
-        " · Duração " +
-        waitTime(o.duration) +
-        " · Distância " +
-        formatDist(t.distance_m) +
-        " · Espera " +
-        waitTime(o.sum) +
-        " · Média " +
-        waitTime(o.mean),
-      card,
+    const status = el(
+      "span",
+      t.ended_at ? "Finalizada" : "Em andamento",
+      summary,
     );
+    status.className = "trip-state";
+    if (!t.ended_at) status.classList.add("is-open");
+    const quick = el("span", formatDist(t.distance_m), summary);
+    quick.className = "trip-distance";
+    const indicator = el("span", "", summary);
+    indicator.className = "trip-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    const details = el("div", "", card);
+    details.className = "trip-detail";
+    const facts = el("dl", "", details);
+    facts.className = "trip-facts";
+    for (const [label, value] of [
+      ["Início", stamp(t.started_at)],
+      ["Fim", stamp(t.ended_at)],
+      ["Duração", waitTime(o.duration)],
+      ["Distância", formatDist(t.distance_m)],
+      ["Espera total", waitTime(o.sum)],
+      ["Espera média", waitTime(o.mean)],
+    ]) {
+      const item = el("div", "", facts);
+      el("dt", label, item);
+      el("dd", value, item);
+    }
     if (t.distance_partial)
-      el("small", "Distância medida desde a retomada.", card);
-    const wrap = el("div", "", card);
+      el("small", "Distância medida desde a retomada.", details);
+    const wrap = el("div", "", details);
     wrap.className = "table-wrap";
+    if (!stops.length) wrap.hidden = true;
+    else wrap.before(el("h3", "Embarques"));
     const table = el("table", "", wrap),
       head = el("tr", "", el("thead", "", table)),
       body = el("tbody", "", table);
@@ -213,7 +262,8 @@ async function refresh() {
       else cell.textContent = "—";
     }
     if (o.sum > 0) {
-      const detail = el("details", "", card);
+      const detail = el("details", "", details);
+      detail.className = "wait-detail";
       el("summary", "Gráfico de espera por passageiro", detail);
       const max = Math.max(...stops.map((s) => delaySeconds(s) || 0), 1);
       for (const s of stops) {
@@ -294,6 +344,10 @@ export function reports(history, onChange) {
   $("filters").onsubmit = (e) => {
     e.preventDefault();
     run(e.submitter, refresh);
+  };
+  $("clear-filters").onclick = () => {
+    $("filters").reset();
+    run($("clear-filters"), refresh);
   };
   $("export").onclick = exportCsv;
   return refresh();

@@ -32,10 +32,10 @@ import {
   fit,
   focus,
   resize,
-} from "./map.js?v=premium-2";
-import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208";
+} from "./map.js?v=mapa-registros-1";
+import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
-import { reports } from "./reports.js";
+import { reports } from "./reports.js?v=mapa-registros-1";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
@@ -116,7 +116,7 @@ function change(pageName) {
   const legend = $("map-legend");
   if (legend) legend.textContent = page === "rider"
     ? "Trajeto estimado ao seu embarque"
-    : "Trajeto pelas ruas";
+    : page === "route" ? "Até o próximo embarque" : "Trajeto pelas ruas";
   if (page !== "people") cancelForm();
   if (page === "people") {
     setLine(null);
@@ -126,7 +126,7 @@ function change(pageName) {
   }
   if (page === "route") {
     setPins(trip ? trip.stops : people);
-    setLine(plan?.first.coordinates || null);
+    setLine(plan?.first.coordinates || null, false, plan?.overview);
     renderRoute();
   }
   if (page === "reports")
@@ -330,10 +330,7 @@ async function ensureRoute(p) {
     lastPlanTarget = next.id;
   }
   const existing = routeReadout(plan, p, stops);
-  if (existing) {
-    roadHint = "Trajeto pelas ruas · estimativa sem trânsito ao vivo.";
-    return;
-  }
+  if (existing) return;
   if (plan) {
     plan = null;
     setLine(null);
@@ -362,14 +359,20 @@ async function ensureRoute(p) {
     const first = legs[0];
     if (!first?.coordinates || first.coordinates.length < 2)
       throw Error("Não foi possível calcular o trajeto.");
-    plan = { target: next.id, first, legs, progress: 0 };
-    roadHint = "Trajeto pelas ruas · estimativa sem trânsito ao vivo.";
-    if (page === "route") setLine(first.coordinates, true);
+    const overview = legs.flatMap(({ coordinates }) =>
+      coordinates?.length >= 2 ? [coordinates] : [],
+    );
+    const complete = overview.length === stops.length;
+    plan = { target: next.id, first, legs, overview, progress: 0 };
+    roadHint = complete
+      ? "Trajeto pelas ruas · estimativa sem trânsito ao vivo."
+      : "Trecho até o próximo embarque disponível. Parte da rota completa está indisponível.";
+    if (page === "route") setLine(first.coordinates, true, overview);
   } catch (e) {
     if (epoch === routeEpoch) {
       roadHint = e.message;
       routeRetry = Date.now() + 30000;
-      setLine(null);
+      if (page === "route") setLine(null);
     }
   } finally {
     if (routeTask === task) routeTask = null;
