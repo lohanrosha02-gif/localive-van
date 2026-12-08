@@ -32,7 +32,7 @@ import {
   fit,
   focus,
   resize,
-} from "./map.js";
+} from "./map.js?v=premium-2";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208";
 import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js";
@@ -83,6 +83,7 @@ let access = null,
   audio,
   pushOn = false,
   lastAlert = "";
+let riderRoute = null, riderRouteTask = null, riderRouteEpoch = 0, riderRouteRetry = 0, riderRouteFramed = false;
 let regPromise;
 const sw = () =>
   (regPromise ||= navigator.serviceWorker
@@ -102,6 +103,7 @@ function resetLine() {
   setLine(null);
 }
 function clearGPS(note) {
+  if (page === "rider") clearRiderRoute(note);
   gps = null;
   gpsTime = 0;
   gpsNote = note;
@@ -111,6 +113,7 @@ function clearGPS(note) {
 function change(pageName) {
   page = pageName;
   showPage(page, authMode);
+  $("map-legend").lastChild.textContent = page === "rider" ? " Trajeto estimado ao seu embarque" : " Trajeto pelas ruas";
   if (page !== "people") cancelForm();
   if (page === "people") {
     setLine(null);
@@ -215,7 +218,7 @@ function telemetry() {
       resetLine();
       renderRoute();
     }
-    if (page === "rider") renderRider();
+    if (page === "rider") { clearRiderRoute(gpsNote); renderRider(); }
   }
   const status = !navigator.onLine
     ? "Sem internet"
@@ -225,6 +228,8 @@ function telemetry() {
         ? "GPS atrasado"
         : "GPS atualizado";
   $("gps-status").textContent = status;
+  $("rider-live").textContent = status;
+  $("rider-live").classList.toggle("is-live", Boolean(gps && age <= 5 && navigator.onLine));
   const dl = $("gps-values");
   dl.replaceChildren();
   const p = gps,
@@ -859,6 +864,8 @@ function renderRoster() {
   });
 }
 function resetViewer() {
+  clearRiderRoute("Aguardando localização para calcular o trajeto.");
+  riderRouteFramed = false;
   viewEpoch++;
   lastTimestamp = null;
   clearTimeout(viewerTimer);
@@ -1074,6 +1081,63 @@ function applyView(data, networkMs = 0) {
   }
   renderRider();
   telemetry();
+  if (gps) ensureRiderRoute();
+}
+function clearRiderRoute(note = "") {
+  riderRouteEpoch++;
+  riderRoute = null;
+  riderRouteTask = null;
+  riderRouteRetry = 0;
+  if (page === "rider") setLine(null);
+  $("rider-road-status").textContent = note;
+}
+async function ensureRiderRoute() {
+  if (page !== "rider" || !gps || !own || !access || !navigator.onLine) return;
+  if (own.finished_at) {
+    clearRiderRoute("Seu ponto de embarque já foi visitado.");
+    return;
+  }
+  if (![...coords(gps), ...coords(own)].every(Number.isFinite)) {
+    clearRiderRoute("Coordenadas do embarque indisponíveis.");
+    return;
+  }
+  const now = Date.now();
+  const current = routeReadout(riderRoute, gps, [own]);
+  if (current && now - riderRoute.created < 25000) return;
+  if (riderRouteTask || now < riderRouteRetry) return;
+  if (!current && riderRoute) {
+    riderRoute = null;
+    setLine(null);
+  }
+  const epoch = riderRouteEpoch, origin = coords(gps), target = own.id;
+  const task = roads("route", { points: [origin, coords(own)] });
+  riderRouteTask = task;
+  riderRouteRetry = now + 10000;
+  if (!riderRoute) $("rider-road-status").textContent = "Calculando o trajeto pelas ruas…";
+  try {
+    const legs = await task;
+    if (epoch !== riderRouteEpoch || page !== "rider" || own?.id !== target || own.finished_at || !gps || Date.now() - gpsTime > 15000) return;
+    const first = legs[0];
+    if (!first?.coordinates || first.coordinates.length < 2) throw Error("Trajeto indisponível.");
+    const candidate = { target, first, legs, progress: 0, created: Date.now() };
+    if (!routeReadout(candidate, gps, [own])) {
+      riderRouteRetry = Date.now() + 3000;
+      return;
+    }
+    riderRoute = candidate;
+    setLine(first.coordinates, !riderRouteFramed);
+    riderRouteFramed = true;
+    renderRider();
+  } catch {
+    if (epoch === riderRouteEpoch) {
+      riderRoute = null;
+      setLine(null);
+      riderRouteRetry = Date.now() + 30000;
+      $("rider-road-status").textContent = "Trajeto pelas ruas indisponível. A posição da van continua no mapa.";
+    }
+  } finally {
+    if (riderRouteTask === task) riderRouteTask = null;
+  }
 }
 function renderRider() {
   if (!own || !viewerData) return;
@@ -1088,7 +1152,13 @@ function renderRider() {
       : viewerData.before
         ? "A van está buscando outros passageiros"
         : "Você é o próximo embarque";
-  const m = gps && !own.finished_at ? viewerData.metric : null;
+  const preview = gps && !own.finished_at && riderRoute ? routeReadout(riderRoute, gps, [own])?.stops[own.id] : null;
+  const actual = gps && !own.finished_at ? viewerData.metric : null;
+  const m = actual || (!viewerData.before ? preview : null);
+  if (own.finished_at) clearRiderRoute("Seu ponto de embarque já foi visitado.");
+  else if (preview) $("rider-road-status").textContent = viewerData.before
+    ? "Linha amarela: caminho direto estimado até você. A van ainda fará outras paradas."
+    : "Linha amarela: trajeto estimado pelas ruas, sem trânsito ao vivo.";
   $("rider-distance-label").textContent = m ? "Pelas ruas" : "Distância direta";
   $("rider-distance").textContent = formatDist(
     m?.m ??
