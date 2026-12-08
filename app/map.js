@@ -126,9 +126,9 @@ function drawAccuracy() {
     } else {
       accuracyCircle = L.circle(ll(xy(p)), {
         radius: p.accuracy,
-        color: "#8d6a00",
+        color: "#5b00a8",
         weight: 1,
-        fillColor: "#ffd21c",
+        fillColor: "#c000ff",
         fillOpacity: 0.23,
         interactive: false,
       }).addTo(map);
@@ -257,12 +257,12 @@ export function fit(line) {
 const empty = { type: "FeatureCollection", features: [] };
 const routeStyle = {
   overview: [
-    { color: "#fff7db", width: 8 },
+    { color: "#f4eaff", width: 8 },
     { color: "#090909", width: 5, dash: [1.4, 1.15] },
   ],
   pickup: [
-    { color: "#292100", width: 9 },
-    { color: "#ffd21c", width: 6 },
+    { color: "#310047", width: 9 },
+    { color: "#c000ff", width: 6 },
   ],
 };
 let fallbackLine = [];
@@ -433,9 +433,9 @@ export function initMap() {
             type: "fill",
             source: "gps-accuracy",
             paint: {
-              "fill-color": "#ffd21c",
+              "fill-color": "#c000ff",
               "fill-opacity": 0.23,
-              "fill-outline-color": "#8d6a00",
+              "fill-outline-color": "#5b00a8",
             },
           });
         }
