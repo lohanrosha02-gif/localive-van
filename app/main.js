@@ -32,11 +32,14 @@ import {
   fit,
   focus,
   resize,
-} from "./map.js?v=mapa-registros-1";
+  setDriverNavigation,
+  setCompassHeading,
+} from "./map.js?v=navegacao-1";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js?v=mapa-registros-1";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
+import { compassHeading } from "./orientation.js";
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
@@ -62,6 +65,9 @@ let gps = null,
   pendingFix,
   sending = null,
   pushFlight = null;
+let compassListening = false,
+  lastCompassEvent = 0,
+  compassAt = 0;
 const sender = crypto.randomUUID();
 let lastReading = 0,
   requestingFix = false;
@@ -113,6 +119,7 @@ function clearGPS(note) {
 function change(pageName) {
   page = pageName;
   showPage(page, authMode);
+  if (page !== "route") setDriverNavigation(false);
   const legend = $("map-legend");
   if (legend) legend.textContent = page === "rider"
     ? "Trajeto estimado ao seu embarque"
@@ -231,6 +238,16 @@ function telemetry() {
         ? "GPS atrasado"
         : "GPS atualizado";
   $("gps-status").textContent = status;
+  if (page === "route") {
+    $("navigation-gps").textContent = gps && navigator.onLine && age <= 5
+      ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
+      : status;
+    if (compassAt && now - compassAt > 8000) {
+      compassAt = 0;
+      setCompassHeading(null);
+      $("enable-compass").textContent = "Ativar bússola";
+    }
+  }
   const riderLive = $("rider-live");
   if (riderLive) {
     riderLive.textContent = status;
@@ -266,6 +283,14 @@ function renderRoute() {
   const list = pendingStops(),
     next = list[0],
     p = next || (!trip ? people[0] : null);
+  const navigating = page === "route" && open && !ending;
+  $("shell").classList.toggle("is-navigating", navigating);
+  $("driver-guidance").hidden = !navigating;
+  $("navigation-tools").hidden = !navigating;
+  setDriverNavigation(navigating);
+  if (navigating && typeof window.DeviceOrientationEvent === "function" &&
+      typeof window.DeviceOrientationEvent.requestPermission !== "function")
+    listenCompass();
   $("route-summary").textContent = ending
     ? "Encerramento pendente de confirmação no servidor"
     : legacy
@@ -286,6 +311,10 @@ function renderRoute() {
     m = metrics?.stops[next?.id];
   $("remaining").textContent = formatDist(m?.m);
   $("eta").textContent = m ? eta(m.s) : "—";
+  $("guide-label").textContent = next ? "Próximo embarque" : "Viagem";
+  $("guide-name").textContent = $("next-name").textContent;
+  $("guide-distance").textContent = $("remaining").textContent;
+  $("guide-eta").textContent = $("eta").textContent;
   $("road-status").textContent =
     roadHint ||
     (trip
@@ -321,6 +350,42 @@ function renderRoute() {
   }
 }
 const eta = (seconds) => Math.max(0, Math.ceil(seconds / 60)) + " min";
+function readCompass(event) {
+  if (page !== "route" || !open || document.hidden) return;
+  const now = Date.now();
+  if (now - lastCompassEvent < 200) return;
+  const heading = compassHeading(
+    event,
+    window.screen.orientation?.angle ?? window.orientation ?? 0,
+  );
+  if (heading === null) return;
+  lastCompassEvent = now;
+  compassAt = now;
+  setCompassHeading(heading);
+  $("enable-compass").textContent = "Bússola ativa";
+}
+function listenCompass() {
+  if (compassListening) return;
+  compassListening = true;
+  window.addEventListener("deviceorientationabsolute", readCompass);
+  window.addEventListener("deviceorientation", readCompass);
+}
+$("enable-compass").onclick = () => run($("enable-compass"), async () => {
+  const sensor = window.DeviceOrientationEvent;
+  if (typeof sensor !== "function") {
+    msg("Bússola indisponível neste navegador. O mapa usa a direção do GPS em movimento.");
+    return;
+  }
+  if (typeof sensor.requestPermission === "function") {
+    const granted = await sensor.requestPermission(true).catch(() => "denied");
+    if (granted !== "granted") {
+      msg("Permita o acesso à bússola para orientar o mapa com a van parada.");
+      return;
+    }
+  }
+  listenCompass();
+  msg(compassAt ? "Bússola ativa." : "Aguardando a direção da bússola. Abra a página no celular e mova o aparelho.");
+});
 async function ensureRoute(p) {
   const stops = pendingStops(),
     next = stops[0];
@@ -367,7 +432,7 @@ async function ensureRoute(p) {
     roadHint = complete
       ? "Trajeto pelas ruas · estimativa sem trânsito ao vivo."
       : "Trecho até o próximo embarque disponível. Parte da rota completa está indisponível.";
-    if (page === "route") setLine(first.coordinates, true, overview);
+    if (page === "route") setLine(first.coordinates, false, overview);
   } catch (e) {
     if (epoch === routeEpoch) {
       roadHint = e.message;

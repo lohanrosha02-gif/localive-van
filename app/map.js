@@ -1,3 +1,5 @@
+import { headingDifference, navigationHeading } from "./orientation.js";
+
 const CENTER = [-35.8811, -7.2306];
 let map,
   mode,
@@ -11,6 +13,11 @@ let map,
   geometry,
   overview = [],
   selectPoint;
+let navigation = false,
+  following = false,
+  compass = null,
+  accuracyCircle = null,
+  vanArrow = null;
 const xy = (p) => [p.longitude, p.latitude],
   ll = (c) => [c[1], c[0]];
 const container = () => document.getElementById("map");
@@ -37,7 +44,11 @@ function pin(p, type) {
     el.title = p.name;
   }
   if (type === "mapvan") {
-    el.append(sym("van"));
+    vanArrow = document.createElement("i");
+    vanArrow.className = "van-direction";
+    vanArrow.setAttribute("aria-hidden", "true");
+    vanArrow.hidden = true;
+    el.append(sym("van"), vanArrow);
     el.title = "Posição da van";
   }
   if (type === "draftpin") el.title = "Ponto a confirmar";
@@ -86,15 +97,116 @@ export function setPins(people) {
 }
 export function setFix(p) {
   fix = p;
-  if (!map || !loaded) return;
+  if (!map || !loaded) {
+    updateFollowButton();
+    return;
+  }
   if (!p) {
     van?.remove();
     van = null;
+    vanArrow = null;
+    drawAccuracy();
+    updateFollowButton();
     return;
   }
   if (!van) van = marker(pin(p, "mapvan"), xy(p));
   else if (mode === "gl") van.setLngLat(xy(p));
   else van.setLatLng(ll(xy(p)));
+  drawAccuracy();
+  updateNavigation(true);
+}
+function drawAccuracy() {
+  const p = navigation && fix && Number.isFinite(fix.accuracy) ? fix : null;
+  if (mode === "raster") {
+    if (!p) {
+      accuracyCircle?.remove();
+      accuracyCircle = null;
+    } else if (accuracyCircle) {
+      accuracyCircle.setLatLng(ll(xy(p))).setRadius(p.accuracy);
+    } else {
+      accuracyCircle = L.circle(ll(xy(p)), {
+        radius: p.accuracy,
+        color: "#8d6a00",
+        weight: 1,
+        fillColor: "#ffd21c",
+        fillOpacity: 0.23,
+        interactive: false,
+      }).addTo(map);
+      accuracyCircle.bringToBack();
+    }
+    return;
+  }
+  const radius = p ? p.accuracy / 111195 : 0;
+  const ring = p
+    ? Array.from({ length: 33 }, (_, index) => {
+        const angle = ((index % 32) * Math.PI) / 16;
+        return [
+          p.longitude +
+            (radius * Math.cos(angle)) / Math.cos((p.latitude * Math.PI) / 180),
+          p.latitude + radius * Math.sin(angle),
+        ];
+      })
+    : null;
+  map.getSource("gps-accuracy")?.setData(
+    ring
+      ? {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Polygon", coordinates: [ring] },
+        }
+      : empty,
+  );
+}
+function updateFollowButton() {
+  const button = document.getElementById("follow-van");
+  button.hidden = !navigation;
+  button.disabled = !fix;
+  button.textContent = following ? "Seguindo van" : "Seguir van";
+  button.setAttribute("aria-pressed", String(following));
+}
+function updateNavigation(recenter = false) {
+  updateFollowButton();
+  if (!loaded) return;
+  const heading = navigation ? navigationHeading(fix, compass) : null;
+  if (following && fix) {
+    if (mode === "gl") {
+      const bearing = heading ?? map.getBearing();
+      if (recenter || headingDifference(bearing, map.getBearing()) >= 3) {
+        map.jumpTo({ center: xy(fix), bearing, zoom: 17 });
+      }
+    } else if (recenter) map.setView(ll(xy(fix)), 17, { animate: false });
+  }
+  updateArrow(heading);
+}
+function updateArrow(
+  heading = navigation ? navigationHeading(fix, compass) : null,
+) {
+  if (!vanArrow) return;
+  vanArrow.hidden = heading === null;
+  if (heading !== null) {
+    vanArrow.style.rotate =
+      heading - (mode === "gl" ? map.getBearing() : 0) + "deg";
+  }
+}
+function pauseFollowing() {
+  if (!following) return;
+  following = false;
+  updateFollowButton();
+}
+export function setDriverNavigation(active) {
+  if (navigation === active) return;
+  navigation = active;
+  following = active;
+  if (!active) compass = null;
+  if (loaded) {
+    if (!active && mode === "gl") map.jumpTo({ bearing: 0 });
+    drawAccuracy();
+  }
+  updateNavigation(true);
+}
+export function setCompassHeading(heading) {
+  compass = heading;
+  updateNavigation();
 }
 export function setDraft(coord, handler) {
   proposal = coord;
@@ -105,7 +217,7 @@ export function setDraft(coord, handler) {
 }
 export function focus(coord, zoom = 16) {
   if (!loaded) return;
-  if (mode === "gl") map.jumpTo({ center: coord, zoom });
+  if (mode === "gl") map.jumpTo({ center: coord, zoom, bearing: 0 });
   else map.setView(ll(coord), zoom, { animate: false });
 }
 export function fit(line) {
@@ -129,7 +241,12 @@ export function fit(line) {
   if (mode === "gl") {
     const bounds = new maplibregl.LngLatBounds();
     points.forEach((c) => bounds.extend(c));
-    map.fitBounds(bounds, { padding: 45, maxZoom: 17, duration: 0 });
+    map.fitBounds(bounds, {
+      padding: 45,
+      maxZoom: 17,
+      duration: 0,
+      bearing: 0,
+    });
   } else
     map.fitBounds(L.latLngBounds(points.map(ll)), {
       padding: [38, 38],
@@ -187,10 +304,10 @@ export function setLine(line, frame = false, fullRoute = []) {
         );
     }
   }
-  if (fitWhenReady) {
+  if (fitWhenReady && !following) {
     fit(fullRoute.length ? fullRoute.flat() : line);
-    fitWhenReady = false;
   }
+  fitWhenReady = false;
 }
 let fitWhenReady = false;
 function ready() {
@@ -199,7 +316,7 @@ function ready() {
   setFix(fix);
   setDraft(proposal, selectPoint);
   setLine(geometry, false, overview);
-  if (stops.length) fit();
+  if (stops.length && !following) fit();
 }
 function raster() {
   if (mode === "raster") return;
@@ -211,6 +328,8 @@ function raster() {
   map = null;
   loaded = false;
   van = null;
+  vanArrow = null;
+  accuracyCircle = null;
   draft = null;
   markers = [];
   fallbackLine = [];
@@ -231,13 +350,43 @@ function raster() {
   );
   tiles.on("tileload", () => notice(""));
   map.on("click", (e) => selectPoint?.([e.latlng.lng, e.latlng.lat]));
+  map.on("dragstart", pauseFollowing);
   ready();
 }
 export function resize() {
   if (map && loaded) mode === "gl" ? map.resize() : map.invalidateSize();
 }
 export function initMap() {
-  document.getElementById("center").onclick = () => fit();
+  document.getElementById("center").onclick = () => {
+    pauseFollowing();
+    fit();
+  };
+  document.getElementById("follow-van").onclick = () => {
+    if (!fix) return;
+    following = true;
+    updateNavigation(true);
+  };
+  const mapElement = container();
+  mapElement.addEventListener("wheel", pauseFollowing, { passive: true });
+  mapElement.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length > 1) pauseFollowing();
+    },
+    { passive: true },
+  );
+  mapElement.addEventListener(
+    "click",
+    (e) => {
+      if (
+        e.target.closest(
+          ".leaflet-control-zoom, .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out",
+        )
+      )
+        pauseFollowing();
+    },
+    { capture: true },
+  );
   let gl = false;
   try {
     const c = document.createElement("canvas"),
@@ -268,10 +417,28 @@ export function initMap() {
         zoom: 13,
       });
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+      map.on("dragstart", pauseFollowing);
+      map.on("rotatestart", (event) => {
+        if (event.originalEvent) pauseFollowing();
+      });
+      map.on("rotate", () => updateArrow());
       map.on("click", (e) => selectPoint?.([e.lngLat.lng, e.lngLat.lat]));
       map.on("style.load", () => {
         if (mode !== "gl") return;
         clearTimeout(deadline);
+        if (!map.getSource("gps-accuracy")) {
+          map.addSource("gps-accuracy", { type: "geojson", data: empty });
+          map.addLayer({
+            id: "gps-accuracy-area",
+            type: "fill",
+            source: "gps-accuracy",
+            paint: {
+              "fill-color": "#ffd21c",
+              "fill-opacity": 0.23,
+              "fill-outline-color": "#8d6a00",
+            },
+          });
+        }
         for (const [key, styles] of Object.entries(routeStyle)) {
           const source = key + "-route";
           if (map.getSource(source)) continue;

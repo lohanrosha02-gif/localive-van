@@ -835,3 +835,107 @@ button.primary { box-shadow: 0 4px 18px #ffd21c12; }
   .trip-summary { grid-template-columns: minmax(95px, 1fr) auto auto 10px; }
   .trip-summary .trip-distance { font-size: 0.8rem; }
 }
+
+.map-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#follow-van {
+  font-size: 0.82rem;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+#follow-van[aria-pressed="true"] {
+  border-color: #806a23;
+  color: var(--accent);
+}
+#driver-guidance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(8px, 3vw, 24px);
+  padding: 11px clamp(12px, 2vw, 20px);
+  background: #19170e;
+  border-block: 1px solid #4a3c13;
+}
+#driver-guidance small,
+#driver-guidance strong {
+  display: block;
+}
+.guide-stop strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+}
+.guide-metric strong {
+  color: var(--accent);
+  font-size: 1.07rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#navigation-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 9px;
+  gap: 8px;
+}
+#navigation-tools button {
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+#shell[data-screen="route"] .mapvan {
+  position: relative;
+}
+.van-direction {
+  position: absolute;
+  top: -13px;
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 12px;
+  transform-origin: 50% 28px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: #ffd21c;
+  pointer-events: none;
+}
+@media (min-width: 801px) {
+  #shell[data-screen="route"] {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 340px);
+    gap: clamp(12px, 1.6vw, 25px);
+    padding: clamp(12px, 1.7vw, 27px);
+  }
+  #shell[data-screen="route"] .map-pane {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #shell[data-screen="route"] #panel {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #shell[data-screen="route"] #map {
+    height: clamp(420px, 70svh, 1000px);
+  }
+}
+@media (max-width: 800px) {
+  #shell[data-screen="route"] {
+    gap: 12px;
+    padding: 10px;
+  }
+  #shell[data-screen="route"] .map-pane {
+    grid-row: 1;
+    position: relative;
+    top: auto;
+  }
+  #shell[data-screen="route"] #trip-overview {
+    grid-row: 2;
+  }
+  #shell.is-navigating[data-screen="route"] #map {
+    height: clamp(285px, 57svh, 620px);
+  }
+  #shell.is-navigating #trip-overview h1 {
+    font-size: 1.45rem;
+  }
+}

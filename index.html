@@ -12,7 +12,7 @@
     <link rel="icon" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./app/style.css?v=mapa-registros-1" />
+    <link rel="stylesheet" href="./app/style.css?v=navegacao-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -241,6 +241,8 @@
             <span class="map-title" id="map-title">Mapa de Campina Grande</span
             ><small id="map-context">Área de embarque · Paraíba</small>
           </div>
+          <div class="map-controls">
+          <button id="follow-van" type="button" class="map-button" hidden>Seguir van</button>
           <button
             id="center"
             class="map-button"
@@ -249,6 +251,15 @@
           >
             <svg class="icon"><use href="#i-center" /></svg>
           </button>
+          </div>
+        </div>
+        <div id="driver-guidance" hidden>
+          <div class="guide-stop">
+            <small id="guide-label">Próximo embarque</small>
+            <strong id="guide-name"></strong>
+          </div>
+          <div class="guide-metric"><small>Distância</small><strong id="guide-distance">—</strong></div>
+          <div class="guide-metric"><small>Chegada</small><strong id="guide-eta">—</strong></div>
         </div>
         <div id="map"></div>
         <p id="map-status" role="status" hidden></p>
@@ -261,6 +272,10 @@
             href="https://github.com/lohanrosha02-gif/localive-van/blob/main/data/fonte.md"
             >Dados do mapa</a
           >
+        </div>
+        <div id="navigation-tools" hidden>
+          <span class="detail" id="navigation-gps"></span>
+          <button id="enable-compass" type="button">Ativar bússola</button>
         </div>
       </section>
     </main>
@@ -300,6 +315,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=mapa-registros-1"></script>
+    <script type="module" src="./app/main.js?v=navegacao-1"></script>
   </body>
 </html>
