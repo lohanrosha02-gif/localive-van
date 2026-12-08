@@ -34,7 +34,7 @@ import {
   resize,
   setDriverNavigation,
   setCompassHeading,
-} from "./map.js?v=navegacao-1";
+} from "./map.js?v=neon-purple-1";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js?v=mapa-registros-1";
@@ -1235,8 +1235,8 @@ function renderRider() {
   const m = actual || (!viewerData.before ? preview : null);
   if (own.finished_at) clearRiderRoute("Seu ponto de embarque já foi visitado.");
   else if (preview) setRiderRoadStatus(viewerData.before
-    ? "Linha amarela: caminho direto estimado até você. A van ainda fará outras paradas."
-    : "Linha amarela: trajeto estimado pelas ruas, sem trânsito ao vivo.");
+    ? "Linha roxa: caminho direto estimado até você. A van ainda fará outras paradas."
+    : "Linha roxa: trajeto estimado pelas ruas, sem trânsito ao vivo.");
   $("rider-distance-label").textContent = m ? "Pelas ruas" : "Distância direta";
   $("rider-distance").textContent = formatDist(
     m?.m ??
