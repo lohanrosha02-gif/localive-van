@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="LobiDrive">
+  <path d="M24 17V54Q24 61 31 61H43C74 61 74 19 43 19H37V43" stroke="#C000FF" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <circle cx="24" cy="17" r="4" fill="#FFFFFF"/>
+  <circle cx="37" cy="43" r="4" fill="#E7A8FF"/>
+</svg>

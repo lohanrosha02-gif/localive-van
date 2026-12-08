@@ -72,7 +72,7 @@ self.addEventListener("push", (e) =>
           tag: event,
           vibrate: [220, 100, 220],
           data: { event },
-          icon: "./brand/lobidrive-192.png",
+          icon: "./brand/lobidrive-36-192.png",
         });
       } catch (e) {
         await change((s) => s.delete("last"));

@@ -970,7 +970,7 @@ button.primary:hover:not(:disabled) {
 :root { --font-display: "Space Grotesk", Inter, system-ui, sans-serif; }
 h1,h2,h3,.brand-word,.clock,.metrics b,.guide-metric strong,.stats b { font-family: var(--font-display); }
 .brand { gap: 10px; flex-shrink: 0; }
-.brand-logo { width: 44px; height: 44px; display: block; border: 1px solid #422052; border-radius: 11px; box-shadow: 0 0 16px #a100ff18; }
+.brand-logo { width: 44px; height: 44px; display: block; border: 0; border-radius: 0; box-shadow: none; background: transparent; filter: none; }
 .brand-lockup { display: flex; flex-direction: column; gap: 3px; }
 .brand-word { font-size: 1.52rem; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
 .brand-word .accent { color: #d966ff; }
