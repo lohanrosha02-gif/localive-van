@@ -36,17 +36,13 @@ import {
 import { roads, routeReadout, searchAddress } from "./routing.js";
 import { metres } from "./roads.js";
 import { reports } from "./reports.js";
+import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
 
-const UUID =
-  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
 const coords = (p) => [p.longitude, p.latitude];
 const appURL = location.origin + location.pathname;
-const invite = (van, id, code) =>
-  appURL +
-  "#" +
-  new URLSearchParams({ van, ...(id ? { id, pickup: code } : {}) });
+const invite = (van, id, code) => inviteURL(appURL, van, id, code);
 let page = "home",
   people = [],
   version,
@@ -876,33 +872,12 @@ function resetViewer() {
   $("identity-form").hidden = true;
   $("invite-form").hidden = false;
 }
-const hashParams = () => new URLSearchParams(location.hash.slice(1));
-function parseInvite(value) {
-  let p;
-  if (UUID.test(value.trim())) p = new URLSearchParams({ van: value.trim() });
-  else {
-    let url;
-    try {
-      url = new URL(value, appURL);
-    } catch {}
-    if (
-      !url ||
-      url.origin !== location.origin ||
-      url.pathname !== location.pathname
-    )
-      throw Error("Use o convite deste site enviado pelo motorista.");
-    p = new URLSearchParams(url.hash.slice(1));
-  }
-  if (!UUID.test(p.get("van") || ""))
-    throw Error("Convite de viagem inválido.");
-  return p;
-}
-async function loadChoices(p) {
+async function loadChoices(value) {
   resetViewer();
   change("join");
-  const epoch = viewEpoch,
-    van = p.get("van");
-  $("invite").value = van || "";
+  const { van, passenger: person, code } = parseInvite(value, appURL);
+  const epoch = viewEpoch;
+  $("invite").value = van;
   msg("Consultando a viagem…");
   const rows = await passenger("choices", { van });
   if (epoch !== viewEpoch) return;
@@ -915,27 +890,26 @@ async function loadChoices(p) {
     const o = el("option", row.name + " · " + row.order, sel);
     o.value = row.id;
   }
-  if (rows.some((x) => x.id === p.get("id"))) sel.value = p.get("id");
-  $("code").value = UUID.test(p.get("pickup") || "") ? p.get("pickup") : "";
+  const mine = rows.some((row) => row.id === person);
+  sel.value = mine ? person : "";
+  $("code").value = mine ? code : "";
   $("invite-form").hidden = true;
   $("identity-form").hidden = false;
   msg("");
-  history.replaceState(null, "", appURL + "#" + p.toString());
+  history.replaceState(null, "", invite(van, mine ? person : "", code));
 }
 $("invite-form").onsubmit = (e) => {
   e.preventDefault();
-  run(e.submitter, () => loadChoices(parseInvite($("invite").value)));
+  run(e.submitter, () => loadChoices($("invite").value));
 };
 $("identity-form").onsubmit = (e) => {
   e.preventDefault();
   run(e.submitter, async () => {
-    const a = {
-      van: $("invite").value.trim(),
-      passenger: $("identity").value,
-      code: $("code").value.trim(),
-    };
-    if (!UUID.test(a.code) || !UUID.test(a.passenger))
-      throw Error("Escolha seu nome e confira o código individual.");
+    const a = passengerAccess(
+      $("invite").value,
+      $("identity").value,
+      $("code").value,
+    );
     const epoch = viewEpoch,
       v = await passenger("view", a);
     if (epoch !== viewEpoch) return;
@@ -1209,7 +1183,7 @@ setInterval(() => {
 }, 1000);
 $("dialog").querySelector("[value=cancel]").formNoValidate = true;
 initMap();
-const initial = hashParams();
-if (initial.has("van")) run(null, () => loadChoices(initial));
+const initial = new URLSearchParams(location.hash.slice(1));
+if (initial.has("van")) run(null, () => loadChoices(location.href));
 else if (signed()) run(null, enter);
 else change("home");
