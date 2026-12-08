@@ -12,7 +12,7 @@
     <link rel="icon" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./app/style.css?theme=black-yellow" />
+    <link rel="stylesheet" href="./app/style.css?v=premium-2" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -208,13 +208,12 @@
           <div id="roster"></div>
         </section>
         <section id="rider" hidden>
-          <span class="section-tag">Passageiro</span>
-          <h1 id="rider-name">Meu embarque</h1>
+          <div class="rider-heading"><div><span class="section-tag">MEU EMBARQUE</span><h1 id="rider-name">Meu embarque</h1></div><span class="rider-live" id="rider-live">Aguardando GPS</span></div>
           <div id="approach" class="arrival" role="alert" hidden>
             Sua van está chegando! Prepare-se para embarcar.
           </div>
           <div class="card next">
-            <h2 id="rider-state">Aguardando a van</h2>
+            <h2 id="rider-state">Aguardando a van</h2><p class="detail" id="rider-road-status" aria-live="polite">Aguardando localização para calcular o trajeto.</p>
             <div class="metrics">
               <div>
                 <small id="rider-distance-label">Pelas ruas</small
@@ -295,6 +294,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=20261208"></script>
+    <script type="module" src="./app/main.js?v=premium-2"></script>
   </body>
 </html>
