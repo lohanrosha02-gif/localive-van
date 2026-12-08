@@ -158,8 +158,8 @@ export function setLine(line, frame = false) {
     fallbackLine = [];
     if (line)
       for (const [color, weight] of [
-        ["#e9e1ff", 8],
-        ["#8248e7", 5],
+        ["#292100", 8],
+        ["#ffd21c", 5],
       ])
         fallbackLine.push(
           L.polyline(line.map(ll), {
@@ -258,8 +258,8 @@ export function initMap() {
         if (!map.getSource("pickup-route")) {
           map.addSource("pickup-route", { type: "geojson", data: empty });
           for (const [id, color, width] of [
-            ["casing", "#f4eaff", 9],
-            ["line", "#8248e7", 6],
+            ["casing", "#292100", 9],
+            ["line", "#ffd21c", 6],
           ])
             map.addLayer({
               id: "pickup-route-" + id,
