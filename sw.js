@@ -67,12 +67,12 @@ self.addEventListener("push", (e) =>
       });
       if (!binding) return;
       try {
-        await self.registration.showNotification("LocaLive Van", {
+        await self.registration.showNotification("LobiDrive", {
           body: MESSAGE,
           tag: event,
           vibrate: [220, 100, 220],
           data: { event },
-          icon: "./icon-192.png",
+          icon: "./brand/lobidrive-192.png",
         });
       } catch (e) {
         await change((s) => s.delete("last"));

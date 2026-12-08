@@ -8,11 +8,16 @@
     />
     <meta name="theme-color" content="#080808" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>LocaLive Van · Campina Grande</title>
-    <link rel="icon" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./app/style.css?v=neon-purple-1" />
+    <title>LobiDrive · Inteligência em movimento</title>
+    <meta name="description" content="LobiDrive: mobilidade em tempo real. Uma marca Flloro Group." />
+    <meta name="apple-mobile-web-app-title" content="LobiDrive" />
+    <link rel="icon" type="image/svg+xml" href="./brand/lobidrive.svg" />
+    <link rel="apple-touch-icon" href="./brand/lobidrive-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest?v=lobidrive-1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
+    <link rel="stylesheet" href="./app/style.css?v=lobidrive-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -45,19 +50,23 @@
         <circle cx="12" cy="12" r="2" />
         <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
       </symbol>
+      <symbol id="i-driver" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 9.5 9.7 11m4.6 0 6.3-1.5M12 14.4V21"/></symbol>
+      <symbol id="i-rider" viewBox="0 0 24 24"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="8.4" r="2.1"/><path d="M8.6 14v-.5a3.4 3.4 0 0 1 6.8 0v.5"/></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
     </svg>
     <header>
       <div class="header-inner">
-        <a href="./" class="brand" aria-label="LocaLive Van, início"
-          ><span class="brand-symbol"
-            ><svg class="icon"><use href="#i-van" /></svg></span
-          ><span>Loca<span class="accent">Live</span> <b>Van</b></span></a
-        >
+        <a href="./" class="brand" aria-label="LobiDrive, início">
+          <img class="brand-logo" src="./brand/lobidrive.svg" width="44" height="44" alt="" />
+          <span class="brand-lockup">
+            <span class="brand-word">Lobi<span class="accent">Drive</span></span>
+            <span class="brand-signature">Uma marca Flloro Group</span>
+          </span>
+        </a>
         <nav id="nav" aria-label="Área do motorista" hidden>
-          <button data-page="route">Viagem</button
-          ><button data-page="people">Passageiros</button
-          ><button data-page="reports">Registros</button>
+          <button data-page="route"><svg class="icon" aria-hidden="true"><use href="#i-route" /></svg>Viagem</button
+          ><button data-page="people"><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>Passageiros</button
+          ><button data-page="reports"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>Registros</button>
         </nav>
         <span class="city"
           ><svg class="icon"><use href="#i-pin" /></svg>Campina Grande
@@ -68,15 +77,15 @@
     <main id="shell" class="layout">
       <section id="panel" aria-label="Painel da van">
         <div id="home">
-          <span class="section-tag">Acesso à van</span>
-          <h1>Como você vai<br />entrar?</h1>
+          <span class="section-tag brand-eyebrow">MOBILIDADE EM TEMPO REAL</span>
+          <h1>Inteligência<br />em <span class="accent">movimento.</span></h1>
           <p class="lead">
-            Escolha seu perfil para iniciar ou acompanhar uma viagem.
+            Escolha seu perfil para gerenciar sua rota ou acompanhar seu embarque.
           </p>
           <div class="roles">
             <button id="as-driver" class="role-card">
               <span class="role-icon"
-                ><svg class="icon"><use href="#i-van" /></svg></span
+                ><svg class="icon"><use href="#i-driver" /></svg></span
               ><span
                 ><strong>Sou motorista</strong
                 ><small>Gerenciar passageiros e dirigir a rota</small></span
@@ -84,7 +93,7 @@
             </button>
             <button id="as-rider" class="role-card">
               <span class="role-icon"
-                ><svg class="icon"><use href="#i-user" /></svg></span
+                ><svg class="icon"><use href="#i-rider" /></svg></span
               ><span
                 ><strong>Sou passageiro</strong
                 ><small>Acompanhar minha van e receber avisos</small></span
@@ -304,6 +313,7 @@
       <div id="report-totals" class="stats"></div>
       <div id="report-list"></div>
     </section>
+    <footer class="brand-footer"><span>LobiDrive <span class="footer-separator">·</span> Inteligência em movimento</span><span>Uma marca <strong>Flloro Group</strong></span></footer>
     <dialog id="dialog">
       <form method="dialog">
         <h2 id="dialog-title"></h2>

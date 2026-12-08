@@ -334,7 +334,7 @@ function exportCsv() {
   );
   const a = el("a", "");
   a.href = url;
-  a.download = "localive-viagens.csv";
+  a.download = "lobidrive-viagens.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

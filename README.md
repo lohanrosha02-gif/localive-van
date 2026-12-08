@@ -1,4 +1,6 @@
-# LocaLive Van
+# LobiDrive
+
+Inteligência em movimento. Uma marca Flloro Group.
 
 Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste repositório e o projeto Supabase `zcazqbwtqyehwjzihusg`.
 

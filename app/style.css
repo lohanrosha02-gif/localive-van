@@ -965,3 +965,32 @@ button.primary:hover:not(:disabled) {
 .arrival { background: #a100ff; color: #fff; }
 .map-foot i { background: var(--accent-strong); }
 .rider-live.is-live::before { background: var(--accent-strong); box-shadow: 0 0 9px #c000ff88; }
+
+/* LobiDrive — understated parent-brand endorsement. */
+:root { --font-display: "Space Grotesk", Inter, system-ui, sans-serif; }
+h1,h2,h3,.brand-word,.clock,.metrics b,.guide-metric strong,.stats b { font-family: var(--font-display); }
+.brand { gap: 10px; flex-shrink: 0; }
+.brand-logo { width: 44px; height: 44px; display: block; border: 1px solid #422052; border-radius: 11px; box-shadow: 0 0 16px #a100ff18; }
+.brand-lockup { display: flex; flex-direction: column; gap: 3px; }
+.brand-word { font-size: 1.52rem; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
+.brand-word .accent { color: #d966ff; }
+.brand-signature { color: #a3a3a3; font-size: .61rem; font-weight: 500; letter-spacing: .015em; line-height: 1.1; }
+.brand-eyebrow { font-size: .72rem; font-weight: 650; letter-spacing: .12em; }
+#home h1 { font-weight: 700; letter-spacing: -.065em; line-height: 1.02; }
+.role-card { border: 1px solid #33253e; }
+.role-icon { background: #201229; border: 1px solid #422052; }
+.role-card:hover { border-color: #a100ff; box-shadow: 0 3px 18px #a100ff13; }
+nav button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+nav .icon { width: 17px; height: 17px; }
+.brand-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px clamp(16px,3vw,54px); margin: 8px auto 0; max-width: 1630px; border-top: 1px solid #252525; color: #969696; font-size: .72rem; }
+.brand-footer strong { color: #b8b8b8; font-weight: 550; }
+.footer-separator { color: #80519b; }
+@media(max-width:800px) {
+ .brand-logo { width: 36px; height: 36px; }
+ .brand-word { font-size: 1.35rem; }
+ .brand-signature { font-size: .56rem; }
+ .brand-footer { flex-wrap: wrap; font-size: .67rem; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+ nav button { gap: 5px; font-size: .8rem; }
+ nav .icon { width: 15px; height: 15px; }
+}
+@media(max-width:390px) { .city .icon,.city b { display: none; } .city { font-size: .7rem; } }
