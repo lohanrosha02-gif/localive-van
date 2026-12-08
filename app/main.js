@@ -33,8 +33,8 @@ import {
   focus,
   resize,
 } from "./map.js";
-import { roads, routeReadout, searchAddress } from "./routing.js";
-import { metres } from "./roads.js";
+import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208";
+import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
 

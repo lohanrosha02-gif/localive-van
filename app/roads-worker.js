@@ -1,4 +1,4 @@
-import { RoadNetwork } from "./roads.js";
+import { RoadNetwork } from "./roads.js?v=20261208";
 let network;
 const legs = new Map();
 async function load() {

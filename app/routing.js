@@ -1,4 +1,4 @@
-import { along } from "./roads.js";
+import { along } from "./roads.js?v=20261208";
 let worker,
   seq = 0;
 const jobs = new Map();
@@ -14,9 +14,12 @@ function disconnect(error, instance = worker) {
 }
 export async function roads(type, params) {
   if (!worker) {
-    const instance = new Worker(new URL("./roads-worker.js", import.meta.url), {
-      type: "module",
-    });
+    const instance = new Worker(
+      new URL("./roads-worker.js?v=20261208", import.meta.url),
+      {
+        type: "module",
+      },
+    );
     worker = instance;
     instance.onmessage = ({ data }) => {
       if (worker !== instance) return;
