@@ -7,6 +7,8 @@ import {
   signed,
   oldRecords,
   closeOlderTrip,
+  readDestination,
+  saveDestination,
 } from "./api.js";
 import {
   $,
@@ -34,15 +36,19 @@ import {
   resize,
   setDriverNavigation,
   setCompassHeading,
-} from "./map.js?v=neon-purple-1";
+} from "./map.js?v=destino-1";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js?v=mapa-registros-1";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
 import { compassHeading } from "./orientation.js";
+import { normalizeDestination, navigationStops } from "./destination.js";
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
+let destination = null, destinationReady = false, destinationPoint = null, destinationSeq = 0, destinationTimer, destinationSaving = false;
+const routeStops = () => navigationStops(pendingStops(), destination);
+const driverPins = () => navigationStops(trip ? trip.stops : people, destination);
 const coords = (p) => [p.longitude, p.latitude];
 const appURL = location.origin + location.pathname;
 const invite = (van, id, code) => inviteURL(appURL, van, id, code);
@@ -125,6 +131,7 @@ function change(pageName) {
     ? "Trajeto estimado ao seu embarque"
     : page === "route" ? "Até o próximo embarque" : "Trajeto pelas ruas";
   if (page !== "people") cancelForm();
+  if (page !== "route") cancelDestination();
   if (page === "people") {
     setLine(null);
     setPins(people);
@@ -132,7 +139,7 @@ function change(pageName) {
     if (people.length) fit();
   }
   if (page === "route") {
-    setPins(trip ? trip.stops : people);
+    setPins(driverPins());
     setLine(plan?.first.coordinates || null, false, plan?.overview);
     renderRoute();
   }
@@ -174,8 +181,15 @@ async function enter() {
     people = old.people;
     trip = old.history.find((t) => !t.ended_at) || null;
   }
+  destination = null;
+  destinationReady = false;
+  let destinationError = "";
+  try { destination = normalizeDestination(await readDestination()); destinationReady = true; }
+  catch { destinationError = "Não foi possível consultar o destino. Atualize a página para tentar novamente."; }
+  if (id !== sessionEpoch) return;
   authMode = true;
   change("route");
+  $("destination-status").textContent = destinationError;
   if (legacy)
     msg(
       "O banco ainda usa a versão anterior. Seus passageiros e histórico estão disponíveis para consulta. O administrador precisa ativar a atualização para iniciar o rastreamento com acesso individual.",
@@ -210,6 +224,8 @@ $("exit").onclick = () =>
     resetViewer();
     authMode = false;
     trip = null;
+    destination = null;
+    destinationReady = false;
     people = [];
     legacy = null;
     resetLine();
@@ -282,7 +298,13 @@ function telemetry() {
 function renderRoute() {
   const list = pendingStops(),
     next = list[0],
-    p = next || (!trip ? people[0] : null);
+    navList = routeStops(),
+    target = navList[0],
+    p = trip ? target : people[0];
+  $("destination-value").textContent = destination?.address || "Nenhum destino cadastrado";
+  $("edit-destination").textContent = destination ? "Editar" : "Cadastrar";
+  $("edit-destination").disabled = Boolean(trip || legacy || destinationSaving || !destinationReady);
+  $("next-label").textContent = trip && target?.isDestination ? "Destino final" : "Próximo embarque";
   const navigating = page === "route" && open && !ending;
   $("shell").classList.toggle("is-navigating", navigating);
   $("driver-guidance").hidden = !navigating;
@@ -307,11 +329,11 @@ function renderRoute() {
       : "Nenhum passageiro cadastrado");
   $("next-address").textContent = p?.address || "";
   $("left").textContent = String(trip ? list.length : people.length);
-  const metrics = next && gps && routeReadout(plan, gps, list),
-    m = metrics?.stops[next?.id];
+  const metrics = target && gps && routeReadout(plan, gps, navList),
+    m = metrics?.stops[target?.id];
   $("remaining").textContent = formatDist(m?.m);
   $("eta").textContent = m ? eta(m.s) : "—";
-  $("guide-label").textContent = next ? "Próximo embarque" : "Viagem";
+  $("guide-label").textContent = target?.isDestination ? "Destino final" : next ? "Próximo embarque" : "Viagem";
   $("guide-name").textContent = $("next-name").textContent;
   $("guide-distance").textContent = $("remaining").textContent;
   $("guide-eta").textContent = $("eta").textContent;
@@ -320,13 +342,14 @@ function renderRoute() {
     (trip
       ? next
         ? "Aguardando GPS para traçar."
-        : "Todos os embarques foram visitados."
+        : destination ? "Embarques concluídos. Siga até o destino final e confirme o encerramento." : "Todos os embarques foram visitados."
       : "O trajeto é calculado ao iniciar a viagem.");
   $("start").hidden = open || ending || Boolean(legacy);
   $("start").textContent = trip
     ? "Retomar GPS neste aparelho"
     : "Iniciar viagem";
-  $("start").disabled = !people.length && !trip;
+  $("start").disabled = (!people.length && !trip) || destinationSaving || !$("destination-form").hidden;
+  $("end").textContent = destination && !list.length ? "Finalizar no destino" : "Finalizar viagem";
   $("end").hidden = !trip;
   $("share").hidden = ending || !trip?.share_id;
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
@@ -387,7 +410,7 @@ $("enable-compass").onclick = () => run($("enable-compass"), async () => {
   msg(compassAt ? "Bússola ativa." : "Aguardando a direção da bússola. Abra a página no celular e mova o aparelho.");
 });
 async function ensureRoute(p) {
-  const stops = pendingStops(),
+  const stops = routeStops(),
     next = stops[0];
   if (!open || !next || !p) return;
   if (lastPlanTarget !== next.id) {
@@ -410,6 +433,7 @@ async function ensureRoute(p) {
   const task = roads("route", { points: [origin, ...stops.map(coords)] }).catch(
     async (localError) => {
       if (epoch !== routeEpoch || !open) throw localError;
+      if (next.isDestination) throw localError;
       const remote = await push("route", { trip: trip.id }, true);
       if (remote.next !== next.id)
         throw Error("A ordem da viagem mudou. Recalculando.");
@@ -584,7 +608,7 @@ function pump() {
       }
       setFix(gps);
       telemetry();
-      if (!pendingStops().length) resetLine();
+      if (!routeStops().length) resetLine();
       else ensureRoute(gps);
       if (page === "route") renderRoute();
       if (data.dispatch && !pushFlight) {
@@ -633,6 +657,10 @@ async function requestWake() {
 }
 $("start").onclick = () =>
   run($("start"), async () => {
+    if (destinationSaving || !$("destination-form").hidden) throw Error("Salve ou cancele a edição do destino.");
+    const currentDestination = await readDestination();
+    destination = normalizeDestination(currentDestination);
+    destinationReady = true;
     if (!navigator.geolocation || !window.isSecureContext)
       throw Error("Abra o link HTTPS em um aparelho com GPS.");
     const epoch = sessionEpoch;
@@ -664,7 +692,7 @@ $("start").onclick = () =>
     ending = false;
     trackEpoch++;
     resetLine();
-    setPins(trip.stops);
+    setPins(driverPins());
     msg("");
     renderRoute();
     // The server starts the trip after the initial fix. Do not submit an
@@ -695,7 +723,7 @@ $("end").onclick = () =>
         (b) =>
           el(
             "p",
-            "O compartilhamento termina e os registros ficam no relatório.",
+            destination ? (pendingStops().length ? "Ainda existem embarques pendentes. " : "") + "Confirme que os passageiros chegaram ao destino: " + destination.address + ". O compartilhamento será encerrado." : "O compartilhamento termina e os registros ficam no relatório.",
             b,
           ),
         "Finalizar viagem",
@@ -725,7 +753,7 @@ $("end").onclick = () =>
       trip = null;
       ending = false;
       msg("Viagem finalizada e salva.");
-      setPins(people);
+      setPins(driverPins());
       if (page === "reports") change("reports");
     } catch {
       msg(
@@ -761,6 +789,84 @@ for (const [id, state] of [
       renderRoute();
       if (gps && open) ensureRoute(gps);
     });
+function cancelDestination() {
+  destinationSeq++;
+  clearTimeout(destinationTimer);
+  destinationPoint = null;
+  $("destination-form").hidden = true;
+  $("destination-candidates").replaceChildren();
+  if (page !== "people") setDraft(null, null);
+}
+function chooseDestination(xy, pan = true) {
+  destinationPoint = xy;
+  setDraft(xy, (c) => chooseDestination(c, false));
+  if (pan) focus(xy, 17);
+  $("destination-hint").textContent = "Confira o marcador no mapa. Ajuste se necessário e salve.";
+}
+$("edit-destination").onclick = () => {
+  if (trip || legacy || destinationSaving) return;
+  $("destination-form").hidden = false;
+  $("destination-address").value = destination?.address || "";
+  $("destination-hint").textContent = "Busque o endereço ou toque no mapa.";
+  $("remove-destination").hidden = !destination;
+  if (destination) chooseDestination(coords(destination));
+  else setDraft(null, (c) => chooseDestination(c, false));
+  renderRoute();
+  $("destination-address").focus();
+};
+$("cancel-destination").onclick = () => { cancelDestination(); renderRoute(); };
+$("destination-address").oninput = () => {
+  const seq = ++destinationSeq;
+  clearTimeout(destinationTimer);
+  destinationPoint = null;
+  setDraft(null, (c) => chooseDestination(c, false));
+  const addr = $("destination-address").value.trim();
+  $("destination-candidates").replaceChildren();
+  $("destination-hint").textContent = addr.length >= 5 ? "Buscando endereço…" : "Complete o endereço ou toque no mapa.";
+  if (addr.length < 5) return;
+  destinationTimer = setTimeout(async () => {
+    const results = await searchAddress(addr).catch(() => []);
+    if (seq !== destinationSeq || $("destination-form").hidden || destinationPoint) return;
+    const out = $("destination-candidates");
+    for (const item of results) button(item.label, out, () => { chooseDestination(item.xy); out.replaceChildren(); });
+    if (!results.length) $("destination-hint").textContent = "Endereço não encontrado. Marque o destino no mapa.";
+    else if (!results[0].broader) chooseDestination(results[0].xy);
+    else $("destination-hint").textContent = "Escolha o endereço e confira o marcador.";
+  }, 850);
+};
+async function persistDestination(value) {
+  if (trip || legacy || destinationSaving) throw Error("O destino só pode ser editado antes da viagem.");
+  const epoch = sessionEpoch;
+  destinationSaving = true;
+  renderRoute();
+  try {
+    const snapshot = await driver("snapshot");
+    if (epoch !== sessionEpoch) return;
+    if (snapshot.trip) { adopt(snapshot); cancelDestination(); renderRoute(); throw Error("Já existe uma viagem aberta."); }
+    const saved = normalizeDestination(await saveDestination(value));
+    if (epoch !== sessionEpoch) return;
+    if (value && !saved) throw Error("O servidor não confirmou o destino.");
+    destination = saved;
+    destinationReady = true;
+    cancelDestination();
+    resetLine();
+    setPins(driverPins());
+    fit();
+    $("destination-status").textContent = saved ? "Destino salvo na conta do motorista." : "Destino removido.";
+  } finally {
+    destinationSaving = false;
+    if (page === "route") renderRoute();
+  }
+}
+$("destination-form").onsubmit = (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    const value = normalizeDestination({address:$("destination-address").value,longitude:destinationPoint?.[0],latitude:destinationPoint?.[1]});
+    if (!value) throw Error("Informe o endereço e confirme o ponto no mapa.");
+    await persistDestination(value);
+  });
+};
+$("remove-destination").onclick = () => run($("remove-destination"), () => persistDestination(null));
 function cancelForm() {
   lookup++;
   clearTimeout(addressTimer);
@@ -1326,7 +1432,7 @@ setInterval(() => {
     );
   }
   if (page === "rider" || page === "route") telemetry();
-  if (open && gps && pendingStops().length && !plan && Date.now() >= routeRetry)
+  if (open && gps && routeStops().length && !plan && Date.now() >= routeRetry)
     ensureRoute(gps);
 }, 1000);
 $("dialog").querySelector("[value=cancel]").formNoValidate = true;

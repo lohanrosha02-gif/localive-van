@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
-    <link rel="stylesheet" href="./app/style.css?v=lobidrive-1" />
+    <link rel="stylesheet" href="./app/style.css?v=destino-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -150,8 +150,9 @@
             <span class="section-tag">Motorista</span>
             <h1>Minha viagem</h1>
             <p id="route-summary"></p>
+            <div class="card destination-card"><div class="destination-head"><span class="section-tag">DESTINO FINAL</span><button type="button" id="edit-destination">Cadastrar</button></div><p id="destination-value">Nenhum destino cadastrado</p><p id="destination-status" class="detail" role="status"></p><form id="destination-form" hidden><label>Endereço de destino<input id="destination-address" required maxlength="240" placeholder="Rua, número e bairro"></label><div id="destination-candidates"></div><p id="destination-hint" class="detail">Busque o endereço ou marque o ponto no mapa.</p><div class="actions"><button class="primary" type="submit">Salvar destino</button><button type="button" id="cancel-destination">Cancelar</button><button type="button" id="remove-destination" class="danger">Remover</button></div></form></div>
             <div class="card next">
-              <span class="section-tag">Próximo embarque</span>
+              <span class="section-tag" id="next-label">Próximo embarque</span>
               <h2 id="next-name">—</h2>
               <p id="next-address"></p>
               <div class="metrics">
@@ -325,6 +326,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=neon-purple-1"></script>
+    <script type="module" src="./app/main.js?v=destino-1"></script>
   </body>
 </html>

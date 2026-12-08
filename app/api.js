@@ -176,3 +176,15 @@ export async function closeOlderTrip(id) {
       throw Error("O servidor ainda não confirmou o encerramento.");
   }
 }
+
+// Only the signed-in driver's own preference is read or changed.
+export async function readDestination() {
+  const user = await request("/auth/v1/user", {access: await token()});
+  return user?.user_metadata?.lobidrive_destination ?? null;
+}
+export async function saveDestination(value) {
+  const user = await request("/auth/v1/user", {
+    method: "PUT", access: await token(), body: {data: {lobidrive_destination: value}}
+  });
+  return user?.user_metadata?.lobidrive_destination ?? null;
+}

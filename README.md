@@ -26,3 +26,7 @@ O servidor rejeita leituras antigas, imprecisas, fora de ordem ou com saltos inc
 ## Verificação
 
 `npm ci` e `npm test` executam os testes de roteamento, atualização do banco, permissões e fluxo da viagem com PostgreSQL isolado. Os dados usados nos testes ficam fora do projeto de produção.
+
+## Destino final
+
+Antes da viagem, o motorista pode cadastrar um endereço, ajustar o marcador e salvar o destino na sua conta autenticada (preferência `lobidrive_destination` no Supabase Auth). O cálculo local acrescenta esse ponto depois dos embarques; a confirmação de finalização continua manual. O destino não é registrado como passageiro nem gera notificações de embarque. Esta versão não grava o destino em cada registro histórico nem o expõe ao passageiro; isso exigirá uma atualização do banco. A preferência é editável apenas antes da viagem na interface.

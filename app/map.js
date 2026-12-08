@@ -39,7 +39,8 @@ function pin(p, type) {
   el.className = type;
   if (type === "pin") {
     const b = document.createElement("b");
-    b.textContent = p.pickup_order || "";
+    b.textContent = p.isDestination ? "◆" : p.pickup_order || "";
+    if (p.isDestination) el.classList.add("destination-pin");
     el.append(b, document.createTextNode(p.name));
     el.title = p.name;
   }
