@@ -123,7 +123,11 @@ export async function searchAddress(address) {
     photon(address, true),
     roads("search", { address }).catch(() => []),
   ]);
-  const list = [...nearby, ...local],
+  const list = [
+      ...local.filter((item) => item.exactHouse),
+      ...nearby,
+      ...local.filter((item) => !item.exactHouse),
+    ],
     keys = new Set();
   if (!list.length && address.includes(","))
     list.push(...(await photon(address, false)));

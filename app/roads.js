@@ -71,6 +71,8 @@ const normalize = (s) =>
     .replace(/\s+/g, " ")
     .trim();
 const cell = (v) => Math.floor(v * 500);
+const houseAtStart = (text) =>
+  text.trim().match(/^(?:(?:numero|no|n)\s*)?(\d{1,6}[a-z]?)(?:\s|$)/)?.[1];
 export class RoadNetwork {
   constructor(data) {
     this.points = data.nodes.map(([x, y]) => [x / 1e5, y / 1e5]);
@@ -128,12 +130,15 @@ export class RoadNetwork {
     }
   }
   search(address) {
-    const query = normalize(address),
+    const [street, afterComma = ""] = address.split(/[,;]/, 2);
+    const query = normalize(street),
+      explicitNumber = houseAtStart(normalize(afterComma)),
       terms = query
         .split(" ")
         .filter(
           (w) =>
             w.length > 2 &&
+            !/^\d/.test(w) &&
             ![
               "rua",
               "avenida",
@@ -148,16 +153,20 @@ export class RoadNetwork {
     const matches = [];
     for (const [label, xy] of this.names) {
       const name = normalize(label),
-        score = terms.filter((w) => name.split(" ").includes(w)).length;
-      if (!score || score < Math.min(2, terms.length)) continue;
-      const number = query.match(/\b\d+[a-z]?\b/)?.[0],
+        prefix = query === name || query.startsWith(name + " "),
+        words = name.split(" "),
+        score = terms.filter((w) => words.includes(w)).length;
+      if (!prefix && (!score || score < Math.min(2, terms.length))) continue;
+      const number =
+          explicitNumber || (prefix && houseAtStart(query.slice(name.length))),
         house = number && this.addresses.get(name + " " + number);
       matches.push({
         label: house
           ? label + ", " + number
           : label + " · confirme o número no mapa",
         xy: house || xy,
-        score: score + (query.includes(name) ? 4 : 0) + (house ? 8 : 0),
+        exactHouse: Boolean(house && prefix),
+        score: score + (prefix ? 4 : 0) + (house ? 8 : 0),
       });
     }
     return matches

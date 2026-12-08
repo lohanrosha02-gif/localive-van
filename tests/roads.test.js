@@ -55,3 +55,35 @@ test("one way links, turn restrictions and disconnected endpoints", () => {
   assert.throws(() => g.route([0, 0], [-35.881, -7.22]));
   assert.ok(g.search("Rua Vigário Calixto, 100").length > 0);
 });
+
+test("local address search separates street names, house numbers and neighborhoods", () => {
+  assert.match(
+    g.search("Rua Sergipe, 100, Campina Grande")[0].label,
+    /^Rua Sergipe\b/,
+  );
+  assert.match(g.search("Rua Chile 100, Centro")[0].label, /^Rua Chile\b/);
+  const street = "Rua 7 de Setembro";
+  const network = new RoadNetwork({
+    nodes: [
+      [0, 0],
+      [100, 0],
+    ],
+    names: [street],
+    ways: [[0, 0, 20, 0, [0, 1]]],
+    turns: [],
+    addresses: [
+      [street, "7", 10, 0],
+      [street, "100A", 20, 0],
+    ],
+  });
+  for (const address of [street + ", nº 100A, Centro", street + " 100A"]) {
+    const [result] = network.search(address);
+    assert.deepEqual(result.xy, [0.0002, 0]);
+    assert.ok(result.exactHouse);
+  }
+  for (const address of [street, street + ", 21"]) {
+    const [result] = network.search(address);
+    assert.equal(result.exactHouse, false);
+    assert.match(result.label, /confirme o número/);
+  }
+});
