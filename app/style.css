@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --bg: #15131a;
-  --panel: #1e1b25;
-  --border: #393442;
-  --muted: #c1bacb;
-  --purple: #bca5ff;
-  --ink: #f5f2f9;
-  --line: #a783ff;
+  --bg: #080808;
+  --panel: #161616;
+  --border: #363636;
+  --muted: #b8b8b8;
+  --accent: #ffda32;
+  --ink: #f7f7f4;
+  --line: #ffd21c;
   font:
     16px/1.5 Inter,
     system-ui,
@@ -37,7 +37,7 @@ body {
   flex: none;
 }
 header {
-  background: #19161e;
+  background: #101010;
   border-bottom: 1px solid var(--border);
 }
 .header-inner {
@@ -67,8 +67,8 @@ header {
 .role-icon {
   display: grid;
   place-items: center;
-  background: #342945;
-  color: var(--purple);
+  background: #332b0e;
+  color: var(--accent);
   border-radius: 12px;
 }
 .brand-symbol {
@@ -77,7 +77,7 @@ header {
 }
 .accent,
 .section-tag {
-  color: var(--purple);
+  color: var(--accent);
 }
 .city {
   display: flex;
@@ -110,8 +110,8 @@ nav button,
   border-color: transparent;
 }
 nav [aria-current="page"] {
-  background: #342942;
-  color: #ded1ff;
+  background: #332b0e;
+  color: #ffe681;
 }
 button,
 input,
@@ -123,14 +123,14 @@ button {
   padding: 9px 15px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: #2a2532;
+  background: #222222;
   color: var(--ink);
   font-weight: 610;
   cursor: pointer;
 }
 button:hover {
-  border-color: #74618d;
-  background: #352b41;
+  border-color: #b69b37;
+  background: #322b16;
 }
 button:disabled {
   opacity: 0.5;
@@ -141,13 +141,13 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid var(--purple);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 button.primary {
-  background: var(--purple);
-  border-color: var(--purple);
-  color: #211533;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #151100;
 }
 button.danger {
   color: #ffa8af;
@@ -156,15 +156,15 @@ button.danger {
 .back {
   padding-left: 0;
   margin-bottom: 16px;
-  color: var(--purple);
+  color: var(--accent);
 }
 input,
 select {
   width: 100%;
   min-width: 0;
-  background: #17141d;
+  background: #101010;
   color: var(--ink);
-  border: 1px solid #4c4556;
+  border: 1px solid #454545;
   border-radius: 8px;
   padding: 11px;
 }
@@ -241,12 +241,12 @@ h3 {
   gap: 14px;
   text-align: left;
   padding: 17px 14px;
-  background: #221e2a;
+  background: #191919;
   border-radius: 14px;
   width: 100%;
 }
 .role-card:first-child {
-  border-color: #685486;
+  border-color: #776327;
 }
 .role-card strong,
 .role-card small {
@@ -266,7 +266,7 @@ h3 {
 .chevron {
   margin-left: auto;
   width: 16px;
-  color: var(--purple);
+  color: var(--accent);
 }
 .map-pane {
   position: sticky;
@@ -310,14 +310,14 @@ h3 {
   border-radius: 2px;
 }
 a {
-  color: #d6c7ff;
+  color: #ffe681;
 }
 .map-foot a {
   color: var(--muted);
 }
 #map {
   height: clamp(360px, 66vh, 760px);
-  background: #25262c;
+  background: #202020;
   isolation: isolate;
 }
 .leaflet-tile-pane {
@@ -326,11 +326,11 @@ a {
 }
 .leaflet-control-attribution,
 .maplibregl-ctrl-attrib {
-  color: #24202a !important;
+  color: #202020 !important;
 }
 .leaflet-control-attribution a,
 .maplibregl-ctrl-attrib a {
-  color: #41335c !important;
+  color: #4e400d !important;
 }
 .maplibregl-marker,
 .leaflet-marker-icon {
@@ -340,9 +340,9 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: #22192f;
+  background: #171717;
   color: white;
-  border: 1px solid #c6afff;
+  border: 1px solid #ffda32;
   border-radius: 7px;
   padding: 3px 6px;
   white-space: nowrap;
@@ -351,14 +351,14 @@ a {
   box-shadow: 0 2px 5px #0008;
 }
 .pin b {
-  color: #d1bfff;
+  color: #ffda32;
 }
 .mapvan,
 .draftpin {
   display: grid;
   place-items: center;
-  background: #a98bfa;
-  color: #1c1428;
+  background: #ffd21c;
+  color: #171300;
   border: 2px solid white;
   width: 35px;
   height: 35px;
@@ -368,7 +368,7 @@ a {
 .draftpin {
   width: 22px;
   height: 22px;
-  background: #f5bc73;
+  background: #ffe681;
 }
 .mapvan .icon {
   width: 23px;
@@ -383,8 +383,8 @@ a {
 #map-status,
 #feedback:not(:empty),
 #report-status:not(:empty) {
-  background: #32283e;
-  color: #e3d8f2;
+  background: #30280d;
+  color: #ffec9b;
   padding: 10px 14px;
   border-radius: 8px;
   margin: 12px 0;
@@ -411,7 +411,7 @@ a {
   margin: 14px 0;
 }
 .next {
-  border-top: 3px solid var(--purple);
+  border-top: 3px solid var(--accent);
 }
 .next h2 {
   font-size: 1.4rem;
@@ -433,13 +433,13 @@ a {
   font:
     650 2.1rem/1.3 ui-monospace,
     monospace;
-  color: var(--purple);
+  color: var(--accent);
 }
 .arrival {
   padding: 14px;
   border-radius: 10px;
-  background: #5b467b;
-  color: white;
+  background: #ffd21c;
+  color: #151100;
 }
 .row {
   border-bottom: 1px solid var(--border);
@@ -530,7 +530,7 @@ summary {
   font-weight: 650;
 }
 meter {
-  accent-color: var(--purple);
+  accent-color: var(--accent);
   width: 95px;
 }
 dialog {
@@ -541,7 +541,7 @@ dialog {
   width: min(420px, 93vw);
 }
 dialog::backdrop {
-  background: #09070ccb;
+  background: #000000cb;
 }
 .wrap {
   overflow-wrap: anywhere;
@@ -644,3 +644,5 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+button.primary:hover:not(:disabled) { background: #ffe56a; border-color: #ffe56a; }
