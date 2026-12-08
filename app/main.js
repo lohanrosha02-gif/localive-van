@@ -9,7 +9,9 @@ import {
   closeOlderTrip,
   readDestination,
   saveDestination,
-} from "./api.js?v=destino-2";
+  passengerWithCode,
+  passengerCodes,
+} from "./api.js?v=guia-codigo-1";
 import {
   $,
   el,
@@ -36,11 +38,11 @@ import {
   resize,
   setDriverNavigation,
   setCompassHeading,
-} from "./map.js?v=destino-1";
+} from "./map.js?v=guia-1";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
 import { reports } from "./reports.js?v=destino-2";
-import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
+import { inviteURL, parseInvite, passengerAccess } from "./invites.js?v=guia-1";
 import { compassHeading } from "./orientation.js";
 import { normalizeDestination, navigationStops } from "./destination.js";
 
@@ -74,6 +76,9 @@ let gps = null,
 let compassListening = false,
   lastCompassEvent = 0,
   compassAt = 0;
+let driverSyncedAt = 0;
+let shortCodes = null, codeCheck;
+const riderSession = "lobidrive.pickup.access";
 const sender = crypto.randomUUID();
 let lastReading = 0,
   requestingFix = false;
@@ -141,6 +146,8 @@ function change(pageName) {
   if (page === "route") {
     setPins(driverPins());
     setLine(plan?.first.coordinates || null, false, plan?.overview);
+    telemetry();
+    setFix(gps);
     renderRoute();
   }
   if (page === "reports")
@@ -197,7 +204,14 @@ async function enter() {
 }
 $("as-driver").onclick = () =>
   run(null, () => (signed() ? enter() : change("login")));
-$("as-rider").onclick = () => change("join");
+$("as-rider").onclick = () => run(null, async () => {
+  resetViewer();
+  change("join");
+  const epoch = viewEpoch;
+  await detectPickupCodes();
+  if (page === "join" && epoch === viewEpoch)
+    $(shortCodes ? "pickup-code" : "invite").focus();
+});
 for (const b of document.querySelectorAll("[data-home]"))
   b.onclick = () => {
     resetViewer();
@@ -219,7 +233,10 @@ $("exit").onclick = () =>
     if (open || ending)
       throw Error("Finalize a viagem antes de sair deste aparelho.");
     if (authMode) await logout();
-    else await unbind();
+    else {
+      await unbind();
+      forgetPickupAccess();
+    }
     ++sessionEpoch;
     resetViewer();
     authMode = false;
@@ -255,9 +272,14 @@ function telemetry() {
         : "GPS atualizado";
   $("gps-status").textContent = status;
   if (page === "route") {
-    $("navigation-gps").textContent = gps && navigator.onLine && age <= 5
+    $("navigation-gps").textContent = gps && age <= 5
       ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
       : status;
+    $("navigation-sync").textContent = !open || !gps ? "" : !navigator.onLine
+      ? "GPS do motorista ativo · passageiros sem atualização"
+      : now - driverSyncedAt > 8000
+        ? "Atualização dos passageiros em atraso"
+        : "";
     if (compassAt && now - compassAt > 8000) {
       compassAt = 0;
       setCompassHeading(null);
@@ -354,7 +376,9 @@ function renderRoute() {
   $("start").disabled = (!people.length && !trip) || destinationSaving || !$("destination-form").hidden;
   $("end").textContent = destination && !list.length ? "Finalizar no destino" : "Finalizar viagem";
   $("end").hidden = !trip;
-  $("share").hidden = ending || !trip?.share_id;
+  $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
+  $("share-individual").hidden = ending || !trip?.share_id;
+  $("share-individual").textContent = shortCodes ? "Códigos dos passageiros" : "Acessos dos passageiros";
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
   if (next && trip) {
     $("wait-title").textContent = next.arrived_at
@@ -436,7 +460,7 @@ async function ensureRoute(p) {
   const task = roads("route", { points: [origin, ...stops.map(coords)] }).catch(
     async (localError) => {
       if (epoch !== routeEpoch || !open) throw localError;
-      if (next.isDestination) throw localError;
+      if (next.isDestination || !navigator.onLine) throw localError;
       const remote = await push("route", { trip: trip.id }, true);
       if (remote.next !== next.id)
         throw Error("A ordem da viagem mudou. Recalculando.");
@@ -576,11 +600,22 @@ function acceptPosition(pos) {
     if (!gps) telemetry();
     return;
   }
-  if (
-    !navigator.onLine ||
-    (pendingFix && Date.parse(pendingFix.at) >= Date.parse(p.at))
-  )
+  const timestamp = Date.parse(p.at);
+  if (gps && timestamp <= gpsTime) return;
+  const gap = gps ? (timestamp - gpsTime) / 1000 : Infinity;
+  if (gap <= 20 && metres(coords(gps), coords(p)) > 55 * gap + Math.max(gps.accuracy, p.accuracy))
     return;
+  gps = motionFromFix(gps, p);
+  gpsTime = timestamp;
+  lastTimestamp = p.at;
+  gpsNote = "";
+  if (page === "route") {
+    setFix(gps);
+    telemetry();
+    renderRoute();
+  }
+  if (routeStops().length) ensureRoute(gps);
+  if (!navigator.onLine) return;
   pendingFix = p;
   pump();
 }
@@ -599,21 +634,14 @@ function pump() {
     try {
       const data = await driver("gps", { ...p, trip: t.id, sender, estimates });
       if (!open || epoch !== trackEpoch || !data.accepted) return;
+      driverSyncedAt = Date.now();
       trip = data.trip;
-      gps = motionFromFix(gps, p);
-      gpsTime = Date.parse(p.at);
-      lastTimestamp = p.at;
-      gpsNote = "";
-      if (Date.now() - gpsTime > 15000) {
-        clearGPS("Posição recebida com atraso.");
-        resetLine();
-        return;
-      }
-      setFix(gps);
-      telemetry();
       if (!routeStops().length) resetLine();
       else ensureRoute(gps);
-      if (page === "route") renderRoute();
+      if (page === "route") {
+        telemetry();
+        renderRoute();
+      }
       if (data.dispatch && !pushFlight) {
         pushFlight = push("dispatch", { trip: t.id }, true)
           .catch(() => {
@@ -639,10 +667,10 @@ function pump() {
           try {
             adopt(await driver("snapshot"));
           } catch {}
+          clearGPS(e.message);
+          resetLine();
+          if (page === "route") renderRoute();
         }
-        clearGPS(e.message);
-        resetLine();
-        if (page === "route") renderRoute();
       }
     }
   })();
@@ -692,6 +720,7 @@ $("start").onclick = () =>
     }
     adopt(opened);
     open = true;
+    driverSyncedAt = Date.now();
     ending = false;
     trackEpoch++;
     resetLine();
@@ -767,6 +796,7 @@ $("end").onclick = () =>
   });
 $("share").onclick = () =>
   run($("share"), () => copy(invite(trip.share_id), "Convite da viagem"));
+$("share-individual").onclick = () => change("people");
 for (const [id, state] of [
   ["board", "boarded"],
   ["absent", "absent"],
@@ -1003,9 +1033,12 @@ function renderRoster() {
   if (trip && !legacy)
     el(
       "p",
-      "Compartilhe o convite individual de cada passageiro durante esta viagem.",
+      shortCodes
+        ? "Informe a cada passageiro o código de 6 números do próprio embarque."
+        : "Acessos desta viagem",
       out,
     );
+  const codeRows = new Map();
   if (!people.length) el("p", "Nenhum passageiro cadastrado.", out);
   people.forEach((p, i) => {
     const row = el("article", "", out);
@@ -1017,12 +1050,12 @@ function renderRoster() {
     button("Ver no mapa", act, () => focus(coords(p), 17));
     if (legacy) return;
     if (trip?.share_id && trip.stops.some((s) => s.id === p.id)) {
-      button("Copiar convite individual", act, () =>
-        copy(invite(trip.share_id, p.id, p.pickup_token), "Convite individual"),
-      );
-      button("Copiar código", act, () =>
-        copy(p.pickup_token, "Código individual"),
-      );
+      if (shortCodes) codeRows.set(p.id, act);
+      else if (shortCodes === false) {
+        button("Copiar código", act, () =>
+          copy(p.pickup_token, "Código individual"),
+        );
+      }
     } else if (!trip) {
       button("Editar", act, () => edit(p));
       if (i > 0)
@@ -1046,6 +1079,67 @@ function renderRoster() {
       });
     }
   });
+  if (codeRows.size) {
+    const tripId = trip.id;
+    const status = el("p", "Carregando códigos…", out);
+    status.setAttribute("role", "status");
+    passengerCodes(tripId).then((codes) => {
+      if (page !== "people" || trip?.id !== tripId || !status.isConnected) return;
+      status.remove();
+      for (const [id, section] of codeRows) {
+        if (!codes[id]) continue;
+        const display = el("strong", codes[id], section);
+        display.className = "pickup-number";
+        button("Copiar código", section, () => copy(codes[id], "Código de embarque"));
+      }
+    }).catch(() => {
+      if (status.isConnected) status.textContent = "Não foi possível carregar os códigos. Toque em Atualizar lista.";
+    });
+  }
+}
+function showJoinMode() {
+  $("pickup-form").hidden = shortCodes !== true;
+  $("invite-form").hidden = shortCodes !== false;
+  $("identity-form").hidden = true;
+  $("join-lead").textContent = shortCodes === true
+    ? "Digite o código de 6 números que o motorista passou."
+    : shortCodes === false
+      ? "Use o acesso enviado pelo motorista."
+      : "Conectando ao LobiDrive…";
+}
+async function detectPickupCodes() {
+  if (shortCodes !== null) return shortCodes;
+  if (codeCheck) return codeCheck;
+  codeCheck = passengerWithCode("").then(() => {
+    shortCodes = true;
+  }).catch((error) => {
+    if (error.code !== "PGRST202") {
+      if (page === "join") msg("Sem conexão com o acesso de passageiros. Volte e tente novamente.");
+      return;
+    }
+    shortCodes = false;
+  }).finally(() => {
+    codeCheck = null;
+    if (page === "join") showJoinMode();
+    if (page === "route") renderRoute();
+    if (page === "people") renderRoster();
+  });
+  await codeCheck;
+  return shortCodes;
+}
+function forgetPickupAccess() {
+  try {
+    sessionStorage.removeItem(riderSession);
+  } catch {}
+}
+function restoredPickupAccess() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(riderSession));
+    if (saved) return passengerAccess(saved.van, saved.passenger, saved.code);
+  } catch {
+    forgetPickupAccess();
+  }
+  return null;
 }
 function resetViewer() {
   clearRiderRoute("Aguardando localização para calcular o trajeto.");
@@ -1060,15 +1154,34 @@ function resetViewer() {
   pushOn = false;
   $("approach").hidden = true;
   $("push-status").textContent = "";
-  $("identity-form").hidden = true;
-  $("invite-form").hidden = false;
+  $("pickup-code").value = "";
+  showJoinMode();
 }
-async function loadChoices(value) {
+async function loadInvite(value) {
   resetViewer();
   change("join");
-  const { van, passenger: person, code } = parseInvite(value, appURL);
   const epoch = viewEpoch;
-  $("invite").value = van;
+  const codeEntryAvailable = await detectPickupCodes();
+  if (epoch !== viewEpoch) return;
+  if (codeEntryAvailable !== false) {
+    history.replaceState(null, "", appURL);
+    return;
+  }
+  $("invite").value = value;
+  const invitation = parseInvite(value, appURL);
+  const { van, passenger: person } = invitation;
+  if (person) {
+    msg("Abrindo seu acompanhamento…");
+    try {
+      await openPassenger(invitation, epoch);
+    } catch (error) {
+      if (epoch !== viewEpoch) return;
+      if (error.message.includes("corresponde"))
+        throw Error("Este link individual perdeu a validade. Peça um novo ao motorista.");
+      throw error;
+    }
+    return;
+  }
   msg("Consultando a viagem…");
   const rows = await passenger("choices", { van });
   if (epoch !== viewEpoch) return;
@@ -1081,50 +1194,83 @@ async function loadChoices(value) {
     const o = el("option", row.name + " · " + row.order, sel);
     o.value = row.id;
   }
-  const mine = rows.some((row) => row.id === person);
-  sel.value = mine ? person : "";
-  $("code").value = mine ? code : "";
+  $("invite").value = van;
+  $("code").value = "";
   $("invite-form").hidden = true;
   $("identity-form").hidden = false;
   msg("");
-  history.replaceState(null, "", invite(van, mine ? person : "", code));
+  history.replaceState(null, "", invite(van));
 }
 $("invite-form").onsubmit = (e) => {
   e.preventDefault();
-  run(e.submitter, () => loadChoices($("invite").value));
+  run(e.submitter, () => loadInvite($("invite").value));
 };
 $("identity-form").onsubmit = (e) => {
   e.preventDefault();
   run(e.submitter, async () => {
-    const a = passengerAccess(
-      $("invite").value,
-      $("identity").value,
-      $("code").value,
-    );
-    const epoch = viewEpoch,
-      v = await passenger("view", a);
-    if (epoch !== viewEpoch) return;
-    access = a;
-    own = v.stop;
-    viewerData = v;
-    history.replaceState(null, "", invite(a.van, a.passenger, a.code));
-    change("rider");
-    applyView(v);
-    schedulePoll(1200);
-    if ("serviceWorker" in navigator) {
-      try {
-        const registration = await sw();
-        const sub = await registration.pushManager?.getSubscription();
-        if (sub && Notification.permission === "granted") {
-          await passenger("subscribe", { ...a, subscription: sub.toJSON() });
-          await bind(registration, v.trip, a.passenger);
-          pushOn = true;
-          setPushStatus("Avisos push ativos neste aparelho.");
-        }
-      } catch {}
-    }
+    const a = passengerAccess($("invite").value, $("identity").value, $("code").value);
+    await openPassenger(a, viewEpoch);
   });
 };
+$("change-invite").onclick = () => {
+  resetViewer();
+  $("invite").value = "";
+  history.replaceState(null, "", appURL);
+  msg("");
+  $("invite").focus();
+};
+const sixDigits = (value) => value.replace(/[^0-9]/g, "").slice(0, 6);
+$("pickup-code").oninput = (event) => {
+  event.target.value = sixDigits(event.target.value);
+};
+$("pickup-form").onsubmit = (event) => {
+  event.preventDefault();
+  run(event.submitter, async () => {
+    const code = sixDigits($("pickup-code").value);
+    if (code.length !== 6) throw Error("Digite os 6 números do código de embarque.");
+    const epoch = viewEpoch;
+    const start = performance.now();
+    msg("Abrindo seu acompanhamento…");
+    const result = await passengerWithCode(code);
+    if (epoch !== viewEpoch) return;
+    if (result.status === "limited")
+      throw Error("Muitas tentativas recentes. Aguarde 15 minutos e tente novamente.");
+    if (result.status !== "ok") {
+      $("pickup-code").select();
+      throw Error("Código inválido ou viagem encerrada. Confira com o motorista.");
+    }
+    await openPassenger(result.access, epoch, result.view, start);
+  });
+};
+async function openPassenger(a, epoch, data = null, start = performance.now()) {
+  const v = data || await passenger("view", a);
+  if (epoch !== viewEpoch) return;
+  access = a;
+  own = v.stop;
+  viewerData = v;
+  if (shortCodes) {
+    try {
+      sessionStorage.setItem(riderSession, JSON.stringify(a));
+    } catch {}
+    history.replaceState(null, "", appURL);
+  } else history.replaceState(null, "", invite(a.van, a.passenger, a.code));
+  change("rider");
+  applyView(v, performance.now() - start);
+  schedulePoll(1200);
+  if ("serviceWorker" in navigator && window.Notification?.permission === "granted") {
+    try {
+      const registration = await sw();
+      const sub = await registration.pushManager?.getSubscription();
+      if (!sub || epoch !== viewEpoch) return;
+      await passenger("subscribe", { ...a, subscription: sub.toJSON() });
+      if (epoch !== viewEpoch) return;
+      await bind(registration, v.trip, a.passenger);
+      if (epoch !== viewEpoch) return;
+      pushOn = true;
+      setPushStatus("Avisos push ativos neste aparelho.");
+    } catch {}
+  }
+}
 function setPushStatus(t) {
   $("push-status").textContent = t;
   $("enable-push").hidden = false;
@@ -1378,9 +1524,12 @@ async function poll() {
     if (e.message.includes("encerrada") || e.message.includes("corresponde")) {
       await unbind();
       resetViewer();
+      forgetPickupAccess();
       setPins([]);
       clearGPS("");
       change("join");
+      $("invite").value = "";
+      history.replaceState(null, "", appURL);
       msg(
         "Viagem encerrada ou acesso expirado. Peça um novo convite ao motorista.",
       );
@@ -1393,6 +1542,10 @@ async function poll() {
 }
 window.addEventListener("offline", () => {
   pendingFix = null;
+  if (open) {
+    if (page === "route") telemetry();
+    return;
+  }
   clearGPS("Sem internet.");
   resetLine();
   if (page === "rider") renderRider();
@@ -1403,7 +1556,7 @@ window.addEventListener("online", () => {
   if (open) {
     pendingFix = null;
     lastReading = 0;
-    msg("Conexão restabelecida. Aguardando GPS recente.");
+    if (page === "route") telemetry();
   }
 });
 document.addEventListener("visibilitychange", () => {
@@ -1442,6 +1595,27 @@ setInterval(() => {
 $("dialog").querySelector("[value=cancel]").formNoValidate = true;
 initMap();
 const initial = new URLSearchParams(location.hash.slice(1));
-if (initial.has("van")) run(null, () => loadChoices(location.href));
+if (initial.has("van") || initial.has("pickup") || initial.has("id"))
+  run($("invite-submit"), () => loadInvite(location.href));
 else if (signed()) run(null, enter);
 else change("home");
+detectPickupCodes();
+if (!signed() && !location.hash) {
+  const saved = restoredPickupAccess();
+  if (saved) run(null, async () => {
+    await detectPickupCodes();
+    if (!shortCodes || page !== "home") return;
+    resetViewer();
+    change("join");
+    const epoch = viewEpoch;
+    try {
+      await openPassenger(saved, epoch);
+    } catch (error) {
+      if (epoch !== viewEpoch) return;
+      forgetPickupAccess();
+      if (error.message.includes("encerrada") || error.message.includes("corresponde"))
+        throw Error("O acesso expirou. Digite o código da viagem atual.");
+      throw error;
+    }
+  });
+}

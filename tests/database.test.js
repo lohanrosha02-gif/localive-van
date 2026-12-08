@@ -41,6 +41,76 @@ test("single upgrade installs on an empty schema and on v5 with its legacy grant
     await db.close();
   }
 });
+test("six-digit codes stay private, work only for an active trip, and limit guessing", async () => {
+  const db = await setup(3);
+  const migration = file("upgrade-passenger-codes.sql");
+  await db.exec(migration);
+  await db.exec(migration);
+  const role = async (name, id = "") => {
+    await db.exec("reset role; set role " + name);
+    await db.query("select set_config('test.uid',$1,false)", [id]);
+  };
+  const call = async (sql, args) => (await db.query(sql, args)).rows[0].v;
+  const driver = (mode, args = {}) =>
+    call("select public.van_driver($1,$2::jsonb) v", [
+      mode,
+      JSON.stringify(args),
+    ]);
+  const codesFor = (trip) =>
+    call("select public.van_issue_pickup_codes($1) v", [trip]);
+  const enter = (code) =>
+    call("select public.van_enter_pickup_code($1) v", [code]);
+  try {
+    await role("authenticated", first);
+    const snapshot = await driver("snapshot");
+    await driver("roster", {
+      op: "save",
+      id: bId,
+      version: snapshot.version,
+      order: 2,
+      name: "Segundo embarque",
+      address: "Endereço privativo",
+      latitude: -7.222,
+      longitude: -35.882,
+    });
+    const { trip } = await driver("open", { sender: crypto.randomUUID() });
+    const codes = await codesFor(trip.id);
+    assert.match(codes[aId], /^\d{6}$/);
+    assert.match(codes[bId], /^\d{6}$/);
+    assert.notEqual(codes[aId], codes[bId]);
+    assert.deepEqual(await codesFor(trip.id), codes);
+    await role("authenticated", second);
+    await assert.rejects(codesFor(trip.id));
+    await role("anon");
+    await assert.rejects(codesFor(trip.id));
+    await assert.rejects(db.query("select code from van_private.pickup_codes"));
+    assert.equal((await enter("")).status, "invalid");
+    const rider = await enter(codes[bId]);
+    assert.equal(rider.status, "ok");
+    assert.equal(rider.access.passenger, bId);
+    assert.equal(rider.view.stop.name, "Segundo embarque");
+    assert.equal("address" in rider.view.stop, false);
+    assert.ok(!JSON.stringify(rider).includes("Endereço privativo"));
+    const wrong = ["000000", "999999", "123456"].find(
+      (n) => !Object.values(codes).includes(n),
+    );
+    for (let i = 0; i < 12; i++)
+      assert.equal((await enter(wrong)).status, "invalid");
+    assert.equal((await enter(codes[bId])).status, "limited");
+    await role("postgres");
+    await db.exec(
+      "update van_private.code_failures set attempted_at = now() - interval '16 minutes'",
+    );
+    await role("anon");
+    assert.equal((await enter(codes[bId])).status, "ok");
+    await role("authenticated", first);
+    await driver("close", { trip: trip.id });
+    await role("anon");
+    assert.equal((await enter(codes[bId])).status, "invalid");
+  } finally {
+    await db.close();
+  }
+});
 test("v3 data, ordered roster, private access, GPS, alerts, wait, correction, close and history", async () => {
   const db = await setup(3);
   const rpc = async (name, op, a = {}) =>

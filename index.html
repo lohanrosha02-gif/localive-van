@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
-    <link rel="stylesheet" href="./app/style.css?v=logo36-type12" />
+    <link rel="stylesheet" href="./app/style.css?v=guia-codigo-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   <style id="flloro-palette-2026">
 /* Flloro Group — identidade visual 2026-12 */
@@ -132,7 +132,13 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
         <section id="join" hidden>
           <button class="back" data-home>Voltar ao início</button>
           <h1>Acompanhar a van</h1>
-          <p class="lead">Use o convite enviado pelo motorista.</p>
+          <p class="lead" id="join-lead">Use o acesso enviado pelo motorista.</p>
+          <form id="pickup-form" hidden>
+            <label>Código de embarque
+              <input id="pickup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required />
+            </label>
+            <button id="pickup-submit" class="primary">Acompanhar a van</button>
+          </form>
           <form id="invite-form">
             <label
               >Link ou código da viagem<input
@@ -140,7 +146,7 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
                 required
                 autocomplete="off"
                 spellcheck="false" /></label
-            ><button class="primary">Abrir convite</button>
+            ><button id="invite-submit" class="primary">Abrir convite</button>
           </form>
           <form id="identity-form" hidden>
             <label>Seu nome<select id="identity" required></select></label
@@ -152,6 +158,7 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
                 autocapitalize="off"
                 spellcheck="false" /></label
             ><button class="primary">Validar meu acesso</button>
+            <button id="change-invite" type="button">Trocar convite</button>
           </form>
         </section>
         <section id="route" hidden>
@@ -176,6 +183,7 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
               ><button id="end" class="danger" hidden>Finalizar viagem</button>
             </div>
             <button id="share" hidden>Copiar convite da viagem</button>
+            <button id="share-individual" hidden>Convites individuais</button>
             <p class="detail" id="driving-note">
               Durante a viagem, mantenha o GPS permitido e esta página aberta no
               celular do motorista.
@@ -293,7 +301,10 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
           >
         </div>
         <div id="navigation-tools" hidden>
-          <span class="detail" id="navigation-gps"></span>
+          <div>
+            <span class="detail" id="navigation-gps"></span>
+            <span class="detail" id="navigation-sync"></span>
+          </div>
           <button id="enable-compass" type="button">Ativar bússola</button>
         </div>
       </section>
@@ -335,6 +346,6 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=destino-2"></script>
+    <script type="module" src="./app/main.js?v=guia-codigo-1"></script>
   </body>
 </html>

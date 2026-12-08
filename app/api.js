@@ -95,6 +95,12 @@ export const driver = async (op, a = {}) =>
   });
 export const passenger = (op, a) =>
   request("/rest/v1/rpc/van_passenger", { body: { op, a } });
+export const passengerWithCode = (code) =>
+  request("/rest/v1/rpc/van_enter_pickup_code", { body: { input_code: code } });
+export const passengerCodes = async (trip) =>
+  request("/rest/v1/rpc/van_issue_pickup_codes", {
+    access: await token(), body: { trip },
+  });
 export const push = async (action, params, driverOnly = false) =>
   request("/functions/v1/van-service", {
     access: driverOnly ? await token() : null,
