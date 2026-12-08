@@ -1,4 +1,4 @@
-import { driver } from "./api.js";
+import { driver } from "./api.js?v=destino-2";
 import {
   $,
   el,

@@ -9,7 +9,7 @@ import {
   closeOlderTrip,
   readDestination,
   saveDestination,
-} from "./api.js";
+} from "./api.js?v=destino-2";
 import {
   $,
   el,
@@ -39,7 +39,7 @@ import {
 } from "./map.js?v=destino-1";
 import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
 import { metres } from "./roads.js?v=20261208";
-import { reports } from "./reports.js?v=mapa-registros-1";
+import { reports } from "./reports.js?v=destino-2";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js";
 import { compassHeading } from "./orientation.js";
 import { normalizeDestination, navigationStops } from "./destination.js";
@@ -302,6 +302,9 @@ function renderRoute() {
     target = navList[0],
     p = trip ? target : people[0];
   $("destination-value").textContent = destination?.address || "Nenhum destino cadastrado";
+  const nearDestination = Boolean(trip && !list.length && destination && gps && metres(coords(gps), coords(destination)) <= 50);
+  if (nearDestination) $("destination-status").textContent = "Van próxima do destino. Confirme o encerramento quando estiver estacionado.";
+  else if ($("destination-status").textContent.startsWith("Van próxima")) $("destination-status").textContent = "";
   $("edit-destination").textContent = destination ? "Editar" : "Cadastrar";
   $("edit-destination").disabled = Boolean(trip || legacy || destinationSaving || !destinationReady);
   $("next-label").textContent = trip && target?.isDestination ? "Destino final" : "Próximo embarque";
@@ -790,12 +793,13 @@ for (const [id, state] of [
       if (gps && open) ensureRoute(gps);
     });
 function cancelDestination() {
+  const wasEditing = !$("destination-form").hidden;
   destinationSeq++;
   clearTimeout(destinationTimer);
   destinationPoint = null;
   $("destination-form").hidden = true;
   $("destination-candidates").replaceChildren();
-  if (page !== "people") setDraft(null, null);
+  if (wasEditing || page !== "people") setDraft(null, null);
 }
 function chooseDestination(xy, pan = true) {
   destinationPoint = xy;
