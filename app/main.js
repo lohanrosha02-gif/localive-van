@@ -26,7 +26,7 @@ import {
   stateName,
   formatDist,
   stamp,
-} from "./ui.js";
+} from "./ui.js?v=resumo-passageiro-1";
 import {
   initMap,
   setPins,
@@ -263,6 +263,7 @@ function telemetry() {
     }
     if (page === "rider") { clearRiderRoute(gpsNote); renderRider(); }
   }
+  if (page !== "route") return;
   const status = !navigator.onLine
     ? "Sem internet"
     : !gps
@@ -271,25 +272,18 @@ function telemetry() {
         ? "GPS atrasado"
         : "GPS atualizado";
   $("gps-status").textContent = status;
-  if (page === "route") {
-    $("navigation-gps").textContent = gps && age <= 5
-      ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
-      : status;
-    $("navigation-sync").textContent = !open || !gps ? "" : !navigator.onLine
-      ? "GPS do motorista ativo · passageiros sem atualização"
-      : now - driverSyncedAt > 8000
-        ? "Atualização dos passageiros em atraso"
-        : "";
-    if (compassAt && now - compassAt > 8000) {
-      compassAt = 0;
-      setCompassHeading(null);
-      $("enable-compass").textContent = "Ativar bússola";
-    }
-  }
-  const riderLive = $("rider-live");
-  if (riderLive) {
-    riderLive.textContent = status;
-    riderLive.classList.toggle("is-live", Boolean(gps && age <= 5 && navigator.onLine));
+  $("navigation-gps").textContent = gps && age <= 5
+    ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
+    : status;
+  $("navigation-sync").textContent = !open || !gps ? "" : !navigator.onLine
+    ? "GPS do motorista ativo · passageiros sem atualização"
+    : now - driverSyncedAt > 8000
+      ? "Atualização dos passageiros em atraso"
+      : "";
+  if (compassAt && now - compassAt > 8000) {
+    compassAt = 0;
+    setCompassHeading(null);
+    $("enable-compass").textContent = "Ativar bússola";
   }
   const dl = $("gps-values");
   dl.replaceChildren();
@@ -1317,6 +1311,7 @@ function tone() {
   osc.stop(audio.currentTime + 0.46);
 }
 function notifyVisual(at, allowSound) {
+  if (own?.finished_at || own?.arrived_at) return;
   $("approach").hidden = false;
   const k = viewerData?.trip + "/" + own?.id;
   if (lastAlert === k) return;
@@ -1476,6 +1471,11 @@ async function ensureRiderRoute() {
 function renderRider() {
   if (!own || !viewerData) return;
   $("rider-name").textContent = own.name;
+  const tripState = viewerData.started_at ? "Rota iniciada" : "Aguardando o início da rota";
+  if ($("rider-trip-state").textContent !== tripState)
+    $("rider-trip-state").textContent = tripState;
+  const order = Number(own.pickup_order);
+  $("rider-order").textContent = Number.isInteger(order) && order > 0 ? order + "º" : "—";
   $("rider-before").textContent = own.finished_at
     ? "0"
     : String(viewerData.before);
@@ -1498,8 +1498,16 @@ function renderRider() {
     m?.m ??
       (gps && !own.finished_at ? metres(coords(gps), coords(own)) : undefined),
   );
-  $("rider-eta").textContent = m && Number.isFinite(m.s) ? eta(m.s) : "—";
-  if (own.notified_at && !own.finished_at) notifyVisual(own.notified_at, true);
+  $("rider-eta").textContent = own.finished_at
+    ? stateName(own)
+    : own.arrived_at
+      ? "No seu ponto"
+      : m && Number.isFinite(m.s)
+        ? eta(m.s)
+        : !navigator.onLine
+          ? "Sem conexão"
+          : gps ? "Calculando…" : "Aguardando localização";
+  if (own.notified_at && !own.finished_at && !own.arrived_at) notifyVisual(own.notified_at, true);
   else $("approach").hidden = true;
 }
 function schedulePoll(ms) {

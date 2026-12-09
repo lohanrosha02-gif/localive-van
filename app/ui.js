@@ -130,7 +130,7 @@ export function showPage(page, auth = false) {
   $("shell").dataset.screen = page;
   $("nav").hidden = !auth;
   $("exit").hidden = !(auth || page === "rider");
-  $("telemetry").hidden = !["route", "rider"].includes(page);
+  $("telemetry").hidden = page !== "route";
   for (const b of $("nav").querySelectorAll("button"))
     b.setAttribute("aria-current", b.dataset.page === page ? "page" : "false");
   $("map-title").textContent =

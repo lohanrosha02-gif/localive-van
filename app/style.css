@@ -435,12 +435,6 @@ a {
     monospace;
   color: var(--accent);
 }
-.arrival {
-  padding: 14px;
-  border-radius: 10px;
-  background: #c000ff;
-  color: #ffffff;
-}
 .row {
   border-bottom: 1px solid var(--border);
   padding: 13px 0;
@@ -658,21 +652,58 @@ button.primary { box-shadow: 0 4px 18px #c000ff24; }
 .card,.report-card,.map-pane { border-radius: 16px; box-shadow: 0 8px 24px #0003; }
 #shell[data-screen="rider"] { display: grid; grid-template-columns: minmax(0,1fr); max-width: 1160px; gap: 18px; padding: clamp(14px,2.5vw,32px); }
 #shell[data-screen="rider"] .map-pane { position: relative; top: auto; grid-row: 1; min-width: 0; }
-#shell[data-screen="rider"] #panel { display: grid; grid-row: 2; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); align-items: start; gap: 16px; }
+#shell[data-screen="rider"] #panel { display: grid; grid-row: 2; grid-template-columns: minmax(0,1fr); gap: 16px; }
 #shell[data-screen="rider"] #rider { grid-row: 1; min-width: 0; }
-#shell[data-screen="rider"] #telemetry { grid-row: 1; margin: 0; }
 #shell[data-screen="rider"] #feedback { grid-column: 1/-1; margin: 0; }
 #shell[data-screen="rider"] #feedback:empty { display: none; }
 #shell[data-screen="rider"] #map { height: clamp(300px,54vh,580px); }
 #shell[data-screen="rider"] .map-header { padding: 12px 16px; }
-.rider-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; }
+.rider-heading { margin-bottom: 14px; }
 .rider-heading h1 { font-size: clamp(1.5rem,2.6vw,2rem); margin: 4px 0 0; }
-.rider-live { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); border: 1px solid var(--border); background: #181818; padding: 6px 10px; border-radius: 99px; }
-.rider-live::before { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #777; }
-.rider-live.is-live { color: #d966ff; border-color: #77429b; }
-.rider-live.is-live::before { background: var(--accent); box-shadow: 0 0 8px #c000ff88; }
+.rider-summary {
+  padding: 16px;
+  border: 1px solid #be64ff;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #5d167c, #8123ba);
+  color: #fff;
+}
+.rider-summary [role="status"] {
+  margin: 0 0 12px;
+  font-size: .9rem;
+  font-weight: 700;
+}
+.rider-summary dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+.rider-summary dl > div + div {
+  padding-left: 12px;
+  border-left: 1px solid #ffffff40;
+}
+.rider-summary dt,
+.rider-summary dd {
+  display: block;
+  text-align: left;
+}
+.rider-summary dt {
+  color: #f4e5fc;
+  font-size: .8rem;
+}
+.rider-summary dd {
+  margin: 4px 0 0;
+  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#approach {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff40;
+}
 #rider .next { border: 1px solid #40254f; border-top: 2px solid var(--accent); background: linear-gradient(145deg,#201428,#121212 55%); margin: 10px 0; }
-#rider .metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-bottom: 0; }
+#rider .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 0; }
 #rider .metrics > div { border: 1px solid #35263e; background: #0e0e0e; border-radius: 12px; padding: 12px 10px; min-width: 0; }
 #rider .metrics b { color: var(--accent); font-size: clamp(1.12rem,2.5vw,1.65rem); font-variant-numeric: tabular-nums; margin-top: 6px; }
 #rider .metrics small { font-size: .76rem; line-height: 1.25; }
@@ -681,7 +712,6 @@ button.primary { box-shadow: 0 4px 18px #c000ff24; }
 #push-status:not(:empty) { margin-top: 10px; }
 @media(max-width:800px) {
   #shell[data-screen="rider"] #panel { display: grid; grid-template-columns: minmax(0,1fr); grid-row: 2; gap: 12px; }
-  #shell[data-screen="rider"] #telemetry { grid-row: auto; }
   #shell[data-screen="rider"] #map { height: 48svh; min-height: 260px; }
   #rider .metrics > div { padding: 10px 8px; }
   #shell[data-screen="rider"] { gap: 14px; }
@@ -962,9 +992,7 @@ button.primary:hover:not(:disabled) {
   box-shadow: 0 0 15px #a100ff45;
 }
 .mapvan { background: var(--accent-primary); color: #fff; }
-.arrival { background: #a100ff; color: #fff; }
 .map-foot i { background: var(--accent-strong); }
-.rider-live.is-live::before { background: var(--accent-strong); box-shadow: 0 0 9px #c000ff88; }
 
 /* LobiDrive — understated parent-brand endorsement. */
 :root { --font-display: "Space Grotesk", Inter, system-ui, sans-serif; }

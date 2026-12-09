@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
-    <link rel="stylesheet" href="./app/style.css?v=guia-codigo-1" />
+    <link rel="stylesheet" href="./app/style.css?v=resumo-passageiro-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   <style id="flloro-palette-2026">
 /* Flloro Group — identidade visual 2026-12 */
@@ -235,9 +235,19 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
           <div id="roster"></div>
         </section>
         <section id="rider" hidden>
-          <div class="rider-heading"><div><span class="section-tag">MEU EMBARQUE</span><h1 id="rider-name">Meu embarque</h1></div><span class="rider-live" id="rider-live">Aguardando GPS</span></div>
-          <div id="approach" class="arrival" role="alert" hidden>
-            Sua van está chegando! Prepare-se para embarcar.
+          <div class="rider-heading">
+            <span class="section-tag">MEU EMBARQUE</span>
+            <h1 id="rider-name">Meu embarque</h1>
+          </div>
+          <div class="rider-summary">
+            <p id="rider-trip-state" role="status"></p>
+            <dl>
+              <div><dt>Sua posição na lista</dt><dd id="rider-order">—</dd></div>
+              <div><dt>Tempo até o embarque</dt><dd id="rider-eta">Calculando…</dd></div>
+            </dl>
+            <p id="approach" role="alert" hidden>
+              Sua van está chegando! Prepare-se para embarcar.
+            </p>
           </div>
           <div class="card next">
             <h2 id="rider-state">Aguardando a van</h2><p class="detail" id="rider-road-status" aria-live="polite">Aguardando localização para calcular o trajeto.</p>
@@ -246,7 +256,6 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
                 <small id="rider-distance-label">Pelas ruas</small
                 ><b id="rider-distance">—</b>
               </div>
-              <div><small>Chegada estimada</small><b id="rider-eta">—</b></div>
               <div><small>Paradas antes</small><b id="rider-before">—</b></div>
             </div>
           </div>
@@ -346,6 +355,6 @@ html{color-scheme:dark}html body{background:#09090b!important;color:#f5f3fa!impo
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=guia-codigo-1"></script>
+    <script type="module" src="./app/main.js?v=resumo-passageiro-1"></script>
   </body>
 </html>
