@@ -42,7 +42,8 @@ export function bindRosterDrag(container, canMove, onMove) {
     if (container.hasPointerCapture(current.pointerId)) container.releasePointerCapture(current.pointerId);
     const order = rows().indexOf(current.row) + 1;
     if (!commit || !current.moved || !canMove()) {
-      for (const row of current.original) container.insertBefore(row, current.after);
+      const anchor = current.after?.parentNode === container ? current.after : null;
+      for (const row of current.original) container.insertBefore(row, anchor);
       renumber();
       return;
     }
