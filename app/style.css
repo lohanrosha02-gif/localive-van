@@ -1066,7 +1066,6 @@ h1,h2,h3,.brand-word,.clock,.metrics b,.guide-metric strong,.stats b { font-fami
 .brand-lockup { display: flex; flex-direction: column; gap: 3px; }
 .brand-word { font-family: system-ui, sans-serif; font-size: 1.5rem; font-weight: 400; line-height: 1.1; letter-spacing: -.032em; color: #fff; }
 .brand-word .accent { color: #c000ff; font-weight: 700; letter-spacing: inherit; }
-.brand-signature { color: var(--muted); font-size: .67rem; font-weight: 500; line-height: 1.2; }
 .brand-eyebrow { font-size: .72rem; font-weight: 650; letter-spacing: .075em; }
 #home h1 { font-weight: 700; line-height: 1.07; }
 nav button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
@@ -1074,7 +1073,6 @@ nav .icon { width: 17px; height: 17px; }
 @media(max-width:800px) {
  .brand-logo { width: 36px; height: 36px; }
  .brand-word { font-size: 1.35rem; }
- .brand-signature { font-size: .63rem; }
  nav button { gap: 5px; font-size: .8rem; }
  nav .icon { width: 15px; height: 15px; }
 }
@@ -1152,3 +1150,9 @@ nav .icon { width: 17px; height: 17px; }
 #roster .roster-code-box, #roster .roster-code-pair button { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; height: 100%; margin: 0; padding: 8px 6px; border: 1px solid var(--border); border-radius: 9px; text-align: center; }
 #roster .roster-code-box { align-self: stretch; background: var(--accent-surface); color: var(--accent); font-size: .94rem; font-weight: 650; letter-spacing: .1em; font-variant-numeric: tabular-nums; user-select: all; }
 #roster .roster-map-button { width: 100%; min-height: 44px; margin: 0; }
+
+/* Assinatura institucional discreta, no final da página. */
+.flloro-footer { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; margin:12px auto 0; padding:20px var(--gutter) max(24px, env(safe-area-inset-bottom)); text-align:center; }
+.flloro-footer-mark { display:block; width:28px; height:3px; border-radius:2px; background:#c000ff; }
+.flloro-footer-word { display:block; color:#a1a1aa; font-family:var(--font-display); font-size:1.1rem; font-weight:400; letter-spacing:-.025em; line-height:1.25; }
+.flloro-footer-word strong { color:#ededf0; font-weight:600; }
