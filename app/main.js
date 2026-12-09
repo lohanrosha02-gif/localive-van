@@ -46,6 +46,7 @@ import { reports } from "./reports.js?v=destino-2";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js?v=guia-1";
 import { compassHeading } from "./orientation.js";
 import { normalizeDestination, navigationStops } from "./destination.js";
+import { bindRosterDrag } from "./roster-drag.js?v=1";
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
@@ -78,6 +79,7 @@ let compassListening = false,
   lastCompassEvent = 0,
   compassAt = 0;
 let driverSyncedAt = 0;
+let rosterSaving = false, disposeRosterDrag = null;
 let shortCodes = null, codeCheck;
 let pretripCodes = false, waitingTicket = null;
 const riderSession = "lobidrive.pickup.access";
@@ -131,6 +133,8 @@ function clearGPS(note) {
   if (page === "route" || page === "rider") telemetry();
 }
 function change(pageName) {
+  if (rosterSaving) { msg("Aguarde a ordem dos passageiros ser salva."); return; }
+  if (pageName !== "people") { disposeRosterDrag?.(); disposeRosterDrag = null; }
   page = pageName;
   showPage(page, authMode);
   if (page !== "route") setDriverNavigation(false);
@@ -233,6 +237,7 @@ for (const b of $("nav").querySelectorAll("button"))
   b.onclick = () => change(b.dataset.page);
 $("exit").onclick = () =>
   run($("exit"), async () => {
+    if (rosterSaving) throw Error("Aguarde a ordem dos passageiros ser salva.");
     if (open || ending)
       throw Error("Finalize a viagem antes de sair deste aparelho.");
     if (authMode) await logout();
@@ -933,7 +938,7 @@ function edit(p) {
   $("p-name").focus();
 }
 $("cancel-person").onclick = cancelForm;
-$("add-person").onclick = () => edit();
+$("add-person").onclick = () => { if (!rosterSaving) edit(); };
 $("p-address").oninput = () => {
   const seq = ++lookup,
     addr = $("p-address").value.trim();
@@ -972,6 +977,11 @@ $("p-address").oninput = () => {
   }, 850);
 };
 async function writeRoster(opts) {
+  if (rosterSaving) throw Error("Uma alteração ainda está sendo salva.");
+  rosterSaving = true;
+  $("roster").classList.add("is-saving-order");
+  $("add-person").disabled = true;
+  $("refresh-list").disabled = true;
   try {
     const v = await driver("roster", { ...opts, version });
     version = v.version;
@@ -988,6 +998,11 @@ async function writeRoster(opts) {
       setPins(people);
     }
     throw e;
+  } finally {
+    rosterSaving = false;
+    $("roster").classList.remove("is-saving-order");
+    $("add-person").disabled = false;
+    $("refresh-list").disabled = false;
   }
 }
 $("person-form").onsubmit = (e) => {
@@ -1008,6 +1023,7 @@ $("person-form").onsubmit = (e) => {
 };
 $("refresh-list").onclick = () =>
   run($("refresh-list"), async () => {
+    if (rosterSaving) return;
     if (legacy) {
       await enter();
       change("people");
@@ -1019,6 +1035,8 @@ $("refresh-list").onclick = () =>
     renderRoster();
   });
 function renderRoster() {
+  disposeRosterDrag?.();
+  disposeRosterDrag = null;
   const out = $("roster");
   out.replaceChildren();
   $("add-person").hidden = Boolean(legacy || trip);
@@ -1041,10 +1059,31 @@ function renderRoster() {
     );
   const codeRows = new Map();
   if (!people.length) el("p", "Nenhum passageiro cadastrado.", out);
+  const sortable = !legacy && !trip && people.length > 1;
+  if (sortable) {
+    const hint = el("p", "Segure e arraste os seis pontos para mudar a ordem de embarque.", out);
+    hint.className = "roster-sort-hint detail";
+    hint.id = "roster-sort-hint";
+  }
   people.forEach((p, i) => {
     const row = el("article", "", out);
     row.className = "row";
-    el("h2", i + 1 + " · " + p.name, row);
+    row.dataset.passengerId = p.id;
+    const top = el("div", "", row);
+    top.className = "roster-row-head";
+    if (sortable) {
+      const grip = el("button", "", top);
+      grip.type = "button";
+      grip.className = "roster-grip";
+      grip.setAttribute("aria-label", "Reordenar " + p.name);
+      grip.setAttribute("aria-describedby", "roster-sort-hint");
+      grip.title = "Arraste para mudar a ordem; teclado: setas, Home e End";
+      grip.innerHTML = '<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="currentColor"><circle cx="9" cy="5" r="1.8"/><circle cx="15" cy="5" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="19" r="1.8"/><circle cx="15" cy="19" r="1.8"/></svg>';
+    }
+    const heading = el("h2", "", top);
+    const index = el("span", String(i + 1), heading);
+    index.className = "roster-index";
+    heading.append(document.createTextNode(" · " + p.name));
     el("p", p.address || "Endereço ainda não informado", row);
     const act = el("div", "", row);
     act.className = "actions";
@@ -1060,14 +1099,6 @@ function renderRoster() {
     } else if (!trip) {
       if (canPrepare) codeRows.set(p.id, act);
       button("Editar", act, () => edit(p));
-      if (i > 0)
-        button("Subir", act, () =>
-          writeRoster({ op: "move", id: p.id, order: i }),
-        );
-      if (i < people.length - 1)
-        button("Descer", act, () =>
-          writeRoster({ op: "move", id: p.id, order: i + 2 }),
-        );
       button("Excluir", act, async () => {
         if (
           await modal(
@@ -1081,6 +1112,19 @@ function renderRoster() {
       });
     }
   });
+  if (sortable) disposeRosterDrag = bindRosterDrag(out,
+    () => page === "people" && !trip && !legacy && !rosterSaving && !editId,
+    (id, order, keyboard) => run(null, async () => {
+      try {
+        await writeRoster({ op: "move", id, order });
+        msg("Ordem de embarque salva.");
+      } catch (error) {
+        renderRoster();
+        throw error;
+      } finally {
+        if (keyboard) Array.from(out.querySelectorAll("[data-passenger-id]")).find(row => row.dataset.passengerId === id)?.querySelector(".roster-grip")?.focus();
+      }
+    }));
   if (codeRows.size) {
     const tripId = trip?.id ?? null;
     const status = el("p", "Carregando códigos…", out);

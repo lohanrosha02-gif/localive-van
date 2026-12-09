@@ -1055,3 +1055,15 @@ nav .icon { width: 17px; height: 17px; }
   display: block;
   color: #f0cf81;
 }
+
+/* Reordenação por toque, mouse ou teclado. */
+.roster-row-head{display:flex;align-items:center;gap:10px;min-width:0}
+.roster-row-head h2{margin:0;min-width:0;overflow-wrap:anywhere}
+#roster .row{transition:background .15s,border-color .15s;}
+.roster-grip{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;color:var(--muted);background:transparent;border:1px solid var(--border);border-radius:9px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;}
+.roster-grip:hover,.roster-grip:focus-visible{color:var(--accent);border-color:var(--accent);}
+#roster .row.is-dragging{background:#22142d;border:1px solid var(--accent);border-radius:12px;padding:13px 10px;cursor:grabbing;}
+.is-dragging .roster-grip{cursor:grabbing;color:var(--accent);}
+#roster.is-reordering{user-select:none;-webkit-user-select:none;}
+#roster.is-reordering .row .actions,#roster.is-saving-order .row .actions,#roster.is-saving-order .roster-grip{pointer-events:none;opacity:.65;}
+.roster-sort-hint{margin:12px 0 4px;}
