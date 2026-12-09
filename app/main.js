@@ -1055,6 +1055,32 @@ function renderRoster() {
     const index = el("span", String(i + 1), heading);
     index.className = "roster-index";
     heading.append(document.createTextNode(" · " + p.name));
+    if (!legacy && !trip) {
+      const tools = el("div", "", top);
+      tools.className = "roster-card-tools";
+      const pencil = button("", tools, () => {
+        if (rosterSaving || trip || legacy) return;
+        edit(p);
+      });
+      pencil.className = "roster-card-tool roster-edit";
+      pencil.title = "Editar passageiro";
+      pencil.setAttribute("aria-label", "Editar " + p.name);
+      pencil.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1L20 7.5a2.8 2.8 0 0 0-4-4L4.5 15z"/></svg>';
+      const remove = button("", tools, async () => {
+        if (rosterSaving || trip || legacy) return;
+        if (
+          await modal(
+            "Excluir " + p.name + " da lista?",
+            (b) => el("p", "As viagens já registradas continuam no histórico.", b),
+            "Excluir passageiro",
+          )
+        ) await writeRoster({ op: "remove", id: p.id });
+      });
+      remove.className = "roster-card-tool roster-remove";
+      remove.title = "Excluir passageiro";
+      remove.setAttribute("aria-label", "Excluir " + p.name);
+      remove.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+    }
     el("p", p.address || "Endereço ainda não informado", row);
     const act = el("div", "", row);
     act.className = "actions";
@@ -1069,18 +1095,7 @@ function renderRoster() {
       }
     } else if (!trip) {
       if (canPrepare) codeRows.set(p.id, act);
-      button("Editar", act, () => edit(p));
-      button("Excluir", act, async () => {
-        if (
-          await modal(
-            "Excluir " + p.name + " da lista?",
-            (b) =>
-              el("p", "As viagens já registradas continuam no histórico.", b),
-            "Excluir passageiro",
-          )
-        )
-          await writeRoster({ op: "remove", id: p.id });
-      });
+
     }
   });
   if (sortable) disposeRosterDrag = bindRosterDrag(out,

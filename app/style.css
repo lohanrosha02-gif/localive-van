@@ -1137,3 +1137,13 @@ nav .icon { width: 17px; height: 17px; }
 #roster.is-reordering{user-select:none;-webkit-user-select:none;}
 #roster.is-reordering .row .actions,#roster.is-saving-order .row .actions,#roster.is-saving-order .roster-grip{pointer-events:none;opacity:.65;}
 .roster-sort-hint{margin:12px 0 4px;}
+
+/* Ações discretas no canto superior dos passageiros. */
+.roster-row-head { align-items: flex-start; }
+.roster-row-head h2 { flex: 1; align-self: center; }
+.roster-card-tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
+.roster-card-tools .roster-card-tool { display: grid; place-items: center; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; margin: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); box-shadow: none; cursor: pointer; }
+.roster-card-tools .roster-card-tool:hover, .roster-card-tools .roster-card-tool:focus-visible { color: var(--accent); background: var(--accent-surface); border-color: var(--border); }
+.roster-card-tools .roster-remove:hover, .roster-card-tools .roster-remove:focus-visible { color: #ff9393; background: rgba(255,100,100,.08); }
+#roster.is-reordering .roster-card-tools, #roster.is-saving-order .roster-card-tools { pointer-events: none; opacity: .5; }
+@media (max-width: 480px) { .roster-row-head { gap: 6px; } .roster-card-tools { gap: 0; } .roster-card-tools .roster-card-tool { width: 36px; min-width: 36px; height: 40px; } }
