@@ -1018,13 +1018,11 @@ function renderRoster() {
       out,
     );
   const canPrepare = pretripCodes && !trip && !legacy && people.length > 0;
-  if ((trip && !legacy) || canPrepare)
+  if (trip && !legacy)
     el(
       "p",
       shortCodes
-        ? canPrepare
-          ? "Os passageiros já podem entrar com seus códigos e aguardar o início da rota."
-          : "Informe a cada passageiro o código de 6 números do próprio embarque."
+        ? "Informe a cada passageiro o código de 6 números do próprio embarque."
         : "Acessos desta viagem",
       out,
     );

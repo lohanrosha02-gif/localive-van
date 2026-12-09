@@ -1071,14 +1071,10 @@ h1,h2,h3,.brand-word,.clock,.metrics b,.guide-metric strong,.stats b { font-fami
 #home h1 { font-weight: 700; line-height: 1.07; }
 nav button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 nav .icon { width: 17px; height: 17px; }
-.brand-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px var(--gutter); margin: 4px auto 0; max-width: var(--frame); border-top: 1px solid var(--border); color: var(--muted); font-size: .73rem; }
-.brand-footer strong { color: var(--ink); font-weight: 550; }
-.footer-separator { color: var(--muted); }
 @media(max-width:800px) {
  .brand-logo { width: 36px; height: 36px; }
  .brand-word { font-size: 1.35rem; }
  .brand-signature { font-size: .63rem; }
- .brand-footer { flex-wrap: wrap; font-size: .67rem; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
  nav button { gap: 5px; font-size: .8rem; }
  nav .icon { width: 15px; height: 15px; }
 }
