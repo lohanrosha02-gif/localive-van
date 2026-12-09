@@ -8,7 +8,7 @@ Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste
 
 1. O motorista entra com o e-mail e a senha cadastrados, abre **Passageiros**, confere os pontos de embarque no mapa e ajusta a ordem de busca.
 2. Ao iniciar a viagem, permite o GPS e mantém a página aberta no aparelho transmissor. A linha roxa acompanha as ruas até o próximo passageiro.
-3. Para habilitar **Códigos dos passageiros**, aplique `upgrade-passenger-codes.sql` depois da v6. Após iniciar a viagem, o motorista copia o código de seis números exibido ao lado de cada nome. O passageiro toca em **Sou passageiro** e informa somente esse código. Cada código vale por até seis horas e perde a validade ao terminar a viagem. Antes da ativação, o site ainda aceita o convite geral e o código anterior. Para receber push com o site fechado, o passageiro ativa os avisos no seu aparelho durante aquela viagem.
+3. Para habilitar **Códigos dos passageiros**, aplique `upgrade-passenger-codes.sql` depois da v6. Aplique também `upgrade-pre-embarque.sql` para liberar os códigos antes da partida. O motorista copia o código de seis números ao lado de cada nome. O passageiro informa somente esse código em **Sou passageiro**. Antes da partida, aparece **Aguardando o início da rota**. A tela acompanha a viagem assim que o motorista a inicia. Cada código vale por até seis horas e perde a validade ao terminar a viagem. Para receber push com o site fechado, o passageiro ativa os avisos durante a viagem.
 4. O painel **Relatórios** permite consultar, corrigir e exportar as viagens. A saída automática registra uma parada concluída com embarque a confirmar. A confirmação de embarque ou ausência pode ser feita com o veículo parado ou no relatório.
 
 ## Ativação do backend existente

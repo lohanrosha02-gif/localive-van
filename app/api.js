@@ -97,6 +97,8 @@ export const passenger = (op, a) =>
   request("/rest/v1/rpc/van_passenger", { body: { op, a } });
 export const passengerWithCode = (code) =>
   request("/rest/v1/rpc/van_enter_pickup_code", { body: { input_code: code } });
+export const passengerWaiting = (ticket) =>
+  request("/rest/v1/rpc/van_wait_pickup_code", { body: { ticket_id: ticket } });
 export const passengerCodes = async (trip) =>
   request("/rest/v1/rpc/van_issue_pickup_codes", {
     access: await token(), body: { trip },

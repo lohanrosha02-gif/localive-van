@@ -11,7 +11,8 @@ import {
   saveDestination,
   passengerWithCode,
   passengerCodes,
-} from "./api.js?v=guia-codigo-1";
+  passengerWaiting,
+} from "./api.js?v=pre-embarque-1";
 import {
   $,
   el,
@@ -78,7 +79,9 @@ let compassListening = false,
   compassAt = 0;
 let driverSyncedAt = 0;
 let shortCodes = null, codeCheck;
+let pretripCodes = false, waitingTicket = null;
 const riderSession = "lobidrive.pickup.access";
+const waitingSession = "lobidrive.pickup.waiting";
 const sender = crypto.randomUUID();
 let lastReading = 0,
   requestingFix = false;
@@ -371,7 +374,8 @@ function renderRoute() {
   $("end").textContent = destination && !list.length ? "Finalizar no destino" : "Finalizar viagem";
   $("end").hidden = !trip;
   $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
-  $("share-individual").hidden = ending || !trip?.share_id;
+  $("share-individual").hidden =
+    ending || (!trip?.share_id && !(pretripCodes && !trip && !legacy && people.length));
   $("share-individual").textContent = shortCodes ? "Códigos dos passageiros" : "Acessos dos passageiros";
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
   if (next && trip) {
@@ -1024,11 +1028,14 @@ function renderRoster() {
       "Cadastro disponível para consulta até a atualização do banco.",
       out,
     );
-  if (trip && !legacy)
+  const canPrepare = pretripCodes && !trip && !legacy && people.length > 0;
+  if ((trip && !legacy) || canPrepare)
     el(
       "p",
       shortCodes
-        ? "Informe a cada passageiro o código de 6 números do próprio embarque."
+        ? canPrepare
+          ? "Os passageiros já podem entrar com seus códigos e aguardar o início da rota."
+          : "Informe a cada passageiro o código de 6 números do próprio embarque."
         : "Acessos desta viagem",
       out,
     );
@@ -1051,6 +1058,7 @@ function renderRoster() {
         );
       }
     } else if (!trip) {
+      if (canPrepare) codeRows.set(p.id, act);
       button("Editar", act, () => edit(p));
       if (i > 0)
         button("Subir", act, () =>
@@ -1074,11 +1082,11 @@ function renderRoster() {
     }
   });
   if (codeRows.size) {
-    const tripId = trip.id;
+    const tripId = trip?.id ?? null;
     const status = el("p", "Carregando códigos…", out);
     status.setAttribute("role", "status");
     passengerCodes(tripId).then((codes) => {
-      if (page !== "people" || trip?.id !== tripId || !status.isConnected) return;
+      if (page !== "people" || (trip?.id ?? null) !== tripId || !status.isConnected) return;
       status.remove();
       for (const [id, section] of codeRows) {
         if (!codes[id]) continue;
@@ -1102,10 +1110,14 @@ function showJoinMode() {
       : "Conectando ao LobiDrive…";
 }
 async function detectPickupCodes() {
-  if (shortCodes !== null) return shortCodes;
   if (codeCheck) return codeCheck;
-  codeCheck = passengerWithCode("").then(() => {
+  if (shortCodes !== null) return shortCodes;
+  codeCheck = passengerWithCode("").then(async () => {
     shortCodes = true;
+    try {
+      const probe = await passengerWaiting(null);
+      pretripCodes = probe?.status === "invalid";
+    } catch {}
   }).catch((error) => {
     if (error.code !== "PGRST202") {
       if (page === "join") msg("Sem conexão com o acesso de passageiros. Volte e tente novamente.");
@@ -1117,13 +1129,13 @@ async function detectPickupCodes() {
     if (page === "join") showJoinMode();
     if (page === "route") renderRoute();
     if (page === "people") renderRoster();
-  });
-  await codeCheck;
-  return shortCodes;
+  }).then(() => shortCodes);
+  return codeCheck;
 }
 function forgetPickupAccess() {
   try {
     sessionStorage.removeItem(riderSession);
+    sessionStorage.removeItem(waitingSession);
   } catch {}
 }
 function restoredPickupAccess() {
@@ -1135,6 +1147,13 @@ function restoredPickupAccess() {
   }
   return null;
 }
+function restoredWaitingTicket() {
+  try {
+    return sessionStorage.getItem(waitingSession);
+  } catch {
+    return null;
+  }
+}
 function resetViewer() {
   clearRiderRoute("Aguardando localização para calcular o trajeto.");
   riderRouteFramed = false;
@@ -1142,6 +1161,7 @@ function resetViewer() {
   lastTimestamp = null;
   clearTimeout(viewerTimer);
   access = null;
+  waitingTicket = null;
   own = null;
   viewerData = null;
   lastAlert = "";
@@ -1229,6 +1249,11 @@ $("pickup-form").onsubmit = (event) => {
     if (epoch !== viewEpoch) return;
     if (result.status === "limited")
       throw Error("Muitas tentativas recentes. Aguarde 15 minutos e tente novamente.");
+    if (result.status === "waiting") {
+      showWaitingPassenger(result);
+      schedulePoll(1700);
+      return;
+    }
     if (result.status !== "ok") {
       $("pickup-code").select();
       throw Error("Código inválido ou viagem encerrada. Confira com o motorista.");
@@ -1236,19 +1261,40 @@ $("pickup-form").onsubmit = (event) => {
     await openPassenger(result.access, epoch, result.view, start);
   });
 };
+function showWaitingPassenger(result) {
+  const stop = result.view.stop;
+  const changedPoint = own?.latitude !== stop.latitude || own?.longitude !== stop.longitude
+    || own?.pickup_order !== stop.pickup_order || own?.name !== stop.name;
+  waitingTicket = result.ticket;
+  access = null;
+  if (page !== "rider") {
+    try {
+      sessionStorage.removeItem(riderSession);
+      sessionStorage.setItem(waitingSession, waitingTicket);
+    } catch {}
+    history.replaceState(null, "", appURL);
+    own = stop;
+    change("rider");
+  } else if (changedPoint) setPins([stop]);
+  $("enable-push").hidden = true;
+  applyView(result.view);
+}
 async function openPassenger(a, epoch, data = null, start = performance.now()) {
   const v = data || await passenger("view", a);
   if (epoch !== viewEpoch) return;
   access = a;
+  waitingTicket = null;
   own = v.stop;
   viewerData = v;
   if (shortCodes) {
     try {
+      sessionStorage.removeItem(waitingSession);
       sessionStorage.setItem(riderSession, JSON.stringify(a));
     } catch {}
     history.replaceState(null, "", appURL);
   } else history.replaceState(null, "", invite(a.van, a.passenger, a.code));
   change("rider");
+  $("enable-push").hidden = false;
   applyView(v, performance.now() - start);
   schedulePoll(1200);
   if ("serviceWorker" in navigator && window.Notification?.permission === "granted") {
@@ -1476,6 +1522,11 @@ function renderRider() {
     $("rider-trip-state").textContent = tripState;
   const order = Number(own.pickup_order);
   $("rider-order").textContent = Number.isInteger(order) && order > 0 ? order + "º" : "—";
+  $("rider-trip-details").hidden = !viewerData.started_at;
+  if (!viewerData.started_at) {
+    $("rider-eta").textContent = "Após o início";
+    return;
+  }
   $("rider-before").textContent = own.finished_at
     ? "0"
     : String(viewerData.before);
@@ -1516,13 +1567,18 @@ function schedulePoll(ms) {
 }
 async function poll() {
   const epoch = viewEpoch,
-    a = access;
-  if (!a || page !== "rider") return;
+    a = access,
+    ticket = waitingTicket;
+  if ((!a && !ticket) || page !== "rider") return;
   try {
     const start = performance.now(),
-      data = await passenger("view", a);
+      data = ticket ? await passengerWaiting(ticket) : await passenger("view", a);
     if (viewEpoch !== epoch) return;
-    applyView(data, performance.now() - start);
+    if (ticket) {
+      if (data.status === "waiting") showWaitingPassenger(data);
+      else if (data.status === "ok") return await openPassenger(data.access, epoch, data.view, start);
+      else throw Error("Viagem encerrada ou código expirado.");
+    } else applyView(data, performance.now() - start);
     msg("");
   } catch (e) {
     if (epoch !== viewEpoch) return;
@@ -1539,13 +1595,13 @@ async function poll() {
       $("invite").value = "";
       history.replaceState(null, "", appURL);
       msg(
-        "Viagem encerrada ou acesso expirado. Peça um novo convite ao motorista.",
+        "Viagem encerrada ou acesso expirado. Peça um novo código ao motorista.",
       );
       return;
     }
   } finally {
     if (epoch === viewEpoch && page === "rider")
-      schedulePoll(document.hidden ? 6000 : 1700);
+      schedulePoll(document.hidden ? 6000 : waitingTicket ? 3500 : 1700);
   }
 }
 window.addEventListener("offline", () => {
@@ -1560,7 +1616,7 @@ window.addEventListener("offline", () => {
   if (page === "route") renderRoute();
 });
 window.addEventListener("online", () => {
-  if (access) schedulePoll(0);
+  if (access || waitingTicket) schedulePoll(0);
   if (open) {
     pendingFix = null;
     lastReading = 0;
@@ -1570,7 +1626,7 @@ window.addEventListener("online", () => {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     requestWake();
-    if (access) schedulePoll(0);
+    if (access || waitingTicket) schedulePoll(0);
     telemetry();
     resize();
   }
@@ -1610,14 +1666,23 @@ else change("home");
 detectPickupCodes();
 if (!signed() && !location.hash) {
   const saved = restoredPickupAccess();
-  if (saved) run(null, async () => {
+  const ticket = restoredWaitingTicket();
+  if (saved || ticket) run(null, async () => {
     await detectPickupCodes();
     if (!shortCodes || page !== "home") return;
     resetViewer();
     change("join");
     const epoch = viewEpoch;
     try {
-      await openPassenger(saved, epoch);
+      if (ticket && pretripCodes) {
+        const data = await passengerWaiting(ticket);
+        if (epoch !== viewEpoch) return;
+        if (data.status === "waiting") {
+          showWaitingPassenger(data);
+          schedulePoll(1700);
+        } else if (data.status === "ok") await openPassenger(data.access, epoch, data.view);
+        else throw Error("Viagem encerrada ou código expirado.");
+      } else if (saved) await openPassenger(saved, epoch);
     } catch (error) {
       if (epoch !== viewEpoch) return;
       forgetPickupAccess();
