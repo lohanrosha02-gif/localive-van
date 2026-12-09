@@ -1147,3 +1147,12 @@ nav .icon { width: 17px; height: 17px; }
 .roster-card-tools .roster-remove:hover, .roster-card-tools .roster-remove:focus-visible { color: #ff9393; background: rgba(255,100,100,.08); }
 #roster.is-reordering .roster-card-tools, #roster.is-saving-order .roster-card-tools { pointer-events: none; opacity: .5; }
 @media (max-width: 480px) { .roster-row-head { gap: 6px; } .roster-card-tools { gap: 0; } .roster-card-tools .roster-card-tool { width: 36px; min-width: 36px; height: 40px; } }
+
+/* Código e copiar em duas caixas iguais; mapa na linha inferior. */
+#roster .roster-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; align-items: stretch; }
+#roster .roster-code-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+#roster .roster-code-pair[hidden] { display: none; }
+#roster .roster-code-pair-single { grid-template-columns: minmax(0,1fr); }
+#roster .roster-code-box, #roster .roster-code-pair button { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; height: 100%; margin: 0; padding: 8px 6px; border: 1px solid var(--border); border-radius: 9px; text-align: center; }
+#roster .roster-code-box { align-self: stretch; background: var(--accent-surface); color: var(--accent); font-size: .94rem; font-weight: 650; letter-spacing: .1em; font-variant-numeric: tabular-nums; user-select: all; }
+#roster .roster-map-button { width: 100%; min-height: 44px; margin: 0; }

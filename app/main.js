@@ -1083,19 +1083,24 @@ function renderRoster() {
     }
     el("p", p.address || "Endereço ainda não informado", row);
     const act = el("div", "", row);
-    act.className = "actions";
-    button("Ver no mapa", act, () => focus(coords(p), 17));
+    act.className = "actions roster-actions";
+    const codePair = el("div", "", act);
+    codePair.className = "roster-code-pair";
+    codePair.hidden = true;
+    const mapButton = button("Ver no mapa", act, () => focus(coords(p), 17));
+    mapButton.className = "roster-map-button";
     if (legacy) return;
     if (trip?.share_id && trip.stops.some((s) => s.id === p.id)) {
-      if (shortCodes) codeRows.set(p.id, act);
+      if (shortCodes) codeRows.set(p.id, codePair);
       else if (shortCodes === false) {
-        button("Copiar código", act, () =>
+        codePair.classList.add("roster-code-pair-single");
+        button("Copiar código", codePair, () =>
           copy(p.pickup_token, "Código individual"),
         );
+        codePair.hidden = false;
       }
-    } else if (!trip) {
-      if (canPrepare) codeRows.set(p.id, act);
-
+    } else if (!trip && canPrepare) {
+      codeRows.set(p.id, codePair);
     }
   });
   if (sortable) disposeRosterDrag = bindRosterDrag(out,
@@ -1121,8 +1126,11 @@ function renderRoster() {
       for (const [id, section] of codeRows) {
         if (!codes[id]) continue;
         const display = el("strong", codes[id], section);
-        display.className = "pickup-number";
-        button("Copiar código", section, () => copy(codes[id], "Código de embarque"));
+        display.className = "pickup-number roster-code-box";
+        display.setAttribute("aria-label", "Código de embarque: " + codes[id]);
+        const copyButton = button("Copiar código", section, () => copy(codes[id], "Código de embarque"));
+        copyButton.className = "roster-copy-button";
+        section.hidden = false;
       }
     }).catch(() => {
       if (status.isConnected) status.textContent = "Não foi possível carregar os códigos. Toque em Atualizar lista.";
