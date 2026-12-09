@@ -173,12 +173,6 @@
               <button id="start" class="primary">Iniciar viagem</button
               ><button id="end" class="danger" hidden>Finalizar viagem</button>
             </div>
-            <button id="share" hidden>Copiar convite da viagem</button>
-            <button id="share-individual" hidden>Convites individuais</button>
-            <p class="detail" id="driving-note">
-              Durante a viagem, mantenha o GPS permitido e esta página aberta no
-              celular do motorista.
-            </p>
           </div>
           <div class="card" id="wait-card" hidden>
             <h2 id="wait-title"></h2>
@@ -197,6 +191,7 @@
             <button id="add-person" class="primary">Adicionar passageiro</button
             ><button id="refresh-list">Atualizar lista</button>
           </div>
+          <button id="share" hidden>Copiar convite da viagem</button>
           <form id="person-form" class="card" hidden>
             <h2 id="person-title"></h2>
             <label>Nome<input id="p-name" maxlength="120" required /></label
@@ -254,11 +249,6 @@
             Ativar avisos de chegada
           </button>
           <p class="detail" id="push-status"></p>
-        </section>
-        <section id="telemetry" class="card" hidden>
-          <h2>Sinal da van</h2>
-          <p id="gps-status" role="status"></p>
-          <dl id="gps-values"></dl>
         </section>
         <div id="feedback" role="status" aria-live="polite"></div>
       </section>
@@ -346,6 +336,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=roster-drag-1"></script>
+    <script type="module" src="./app/main.js?v=driver-clean-1"></script>
   </body>
 </html>

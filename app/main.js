@@ -27,7 +27,7 @@ import {
   stateName,
   formatDist,
   stamp,
-} from "./ui.js?v=resumo-passageiro-1";
+} from "./ui.js?v=driver-clean-1";
 import {
   initMap,
   setPins,
@@ -279,7 +279,6 @@ function telemetry() {
       : age > 5
         ? "GPS atrasado"
         : "GPS atualizado";
-  $("gps-status").textContent = status;
   $("navigation-gps").textContent = gps && age <= 5
     ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
     : status;
@@ -293,31 +292,7 @@ function telemetry() {
     setCompassHeading(null);
     $("enable-compass").textContent = "Ativar bússola";
   }
-  const dl = $("gps-values");
-  dl.replaceChildren();
-  const p = gps,
-    heading = p?.heading,
-    dirs = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
-  for (const [name, v] of [
-    [
-      "Velocidade",
-      Number.isFinite(p?.speed) ? Math.round(p.speed * 3.6) + " km/h" : "—",
-    ],
-    [
-      "Direção",
-      Number.isFinite(heading)
-        ? dirs[Math.round(heading / 45) % 8] + " · " + Math.round(heading) + "°"
-        : "—",
-    ],
-    [
-      "Precisão",
-      Number.isFinite(p?.accuracy) ? "±" + Math.round(p.accuracy) + " m" : "—",
-    ],
-    ["Última posição", stamp(lastTimestamp)],
-  ]) {
-    el("dt", name, dl);
-    el("dd", v, dl);
-  }
+
 }
 function renderRoute() {
   const list = pendingStops(),
@@ -378,10 +353,6 @@ function renderRoute() {
   $("start").disabled = (!people.length && !trip) || destinationSaving || !$("destination-form").hidden;
   $("end").textContent = destination && !list.length ? "Finalizar no destino" : "Finalizar viagem";
   $("end").hidden = !trip;
-  $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
-  $("share-individual").hidden =
-    ending || (!trip?.share_id && !(pretripCodes && !trip && !legacy && people.length));
-  $("share-individual").textContent = shortCodes ? "Códigos dos passageiros" : "Acessos dos passageiros";
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
   if (next && trip) {
     $("wait-title").textContent = next.arrived_at
@@ -799,7 +770,6 @@ $("end").onclick = () =>
   });
 $("share").onclick = () =>
   run($("share"), () => copy(invite(trip.share_id), "Convite da viagem"));
-$("share-individual").onclick = () => change("people");
 for (const [id, state] of [
   ["board", "boarded"],
   ["absent", "absent"],
@@ -1040,6 +1010,7 @@ function renderRoster() {
   const out = $("roster");
   out.replaceChildren();
   $("add-person").hidden = Boolean(legacy || trip);
+  $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
   if (legacy)
     el(
       "p",
