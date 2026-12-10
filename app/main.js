@@ -49,6 +49,7 @@ import { normalizeDestination, navigationStops } from "./destination.js";
 import { bindRosterDrag } from "./roster-drag.js?v=1";
 import { averageBoarding, collectPace, maneuverText, mappedFix, nextManeuver, paceFactor, trackLeg } from "./navigation.js?v=1";
 import { MAX_OPTIMIZED_STOPS } from "./stop-order.js?v=1";
+import { previewPoints, previewTotals } from "./route-preview.js?v=1";
 
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
@@ -96,6 +97,7 @@ const waitingSession = "lobidrive.pickup.waiting";
 const sender = crypto.randomUUID();
 let lastReading = 0,
   requestingFix = false;
+let preview = null;
 let plan = null,
   routeEpoch = 0,
   routeTask = null,
@@ -125,6 +127,7 @@ const sw = () =>
       throw e;
     }));
 function resetLine() {
+  preview = null;
   routeEpoch++;
   routeTask = null;
   plan = null;
@@ -144,8 +147,10 @@ function clearGPS(note) {
 function change(pageName) {
   if (rosterSaving) { msg("Aguarde a ordem dos passageiros ser salva."); return; }
   if (pageName !== "people") { disposeRosterDrag?.(); disposeRosterDrag = null; }
+  preview = null;
   page = pageName;
   showPage(page, authMode);
+  $("map-legend").parentElement.hidden = false;
   if (page !== "route") setDriverNavigation(false);
   const legend = $("map-legend");
   if (legend) legend.textContent = page === "rider"
@@ -327,6 +332,35 @@ function boardingEstimate() {
 function routeMetrics(fix, stops, boarding = boardingEstimate()) {
   return routeReadout(plan, fix, stops, { pace: paceFactor(pace, Date.now()), boarding: boarding ?? 0 });
 }
+function ensurePreview(planned) {
+  if (page !== "route" || trip || open || ending) { preview = null; return; }
+  const points = previewPoints(planned, destination);
+  const key = JSON.stringify([sessionEpoch, points.map(p => [p.id, ...coords(p)])]);
+  if (preview?.key === key) return;
+  setLine(null);
+  preview = { key, state: "empty", legs: null };
+  if (points.length < 2) return;
+  const request = preview;
+  request.state = "loading";
+  roads("route", { points: points.map(coords) }).then(legs => {
+    if (preview !== request || page !== "route" || trip || open || ending) return;
+    if (!previewTotals(legs, points.length, null, Boolean(destination))) {
+      request.state = "error";
+      request.message = "Não foi possível calcular todos os trechos. Confira os pontos no mapa.";
+    } else {
+      request.state = "ready";
+      request.legs = legs;
+      setLine(null, $("destination-form").hidden, legs.map(leg => leg.coordinates));
+    }
+    renderRoute();
+  }).catch(() => {
+    if (preview !== request || page !== "route" || trip || open || ending) return;
+    request.state = "error";
+    request.message = "Trajeto indisponível. Confira a conexão e os pontos de embarque.";
+    renderRoute();
+  });
+}
+$("retry-preview").onclick = () => { preview = null; renderRoute(); };
 function renderRoute() {
   const list = pendingStops(),
     next = list[0],
@@ -340,7 +374,11 @@ function renderRoute() {
   else if ($("destination-status").textContent.startsWith("Van próxima")) $("destination-status").textContent = "";
   $("edit-destination").textContent = destination ? "Editar" : "Cadastrar";
   $("edit-destination").disabled = Boolean(trip || legacy || destinationSaving || !destinationReady);
-  $("next-label").textContent = trip && target?.isDestination ? "Destino final" : "Próximo embarque";
+  $("next-label").textContent = trip ? target?.isDestination ? "Destino final" : "Próximo embarque" : "Primeiro embarque";
+  $("remaining-label").textContent = trip ? "Pelas ruas" : "Distância total";
+  $("eta-label").textContent = trip ? "Chegada estimada" : "Duração estimada";
+  $("map-legend").parentElement.hidden = !trip;
+  ensurePreview(planned);
   const navigating = page === "route" && open && !ending;
   $("shell").classList.toggle("is-navigating", navigating);
   $("driver-guidance").hidden = !navigating;
@@ -368,8 +406,12 @@ function renderRoute() {
   const boarding = boardingEstimate();
   const metrics = target && gps && routeMetrics(gps, navList, boarding),
     m = metrics?.stops[target?.id];
-  $("remaining").textContent = formatDist(m?.m);
-  $("eta").textContent = m ? eta(m.s) : "—";
+  const totals = !trip && preview?.state === "ready"
+    ? previewTotals(preview.legs, previewPoints(planned, destination).length, boarding, Boolean(destination))
+    : null;
+  $("remaining").textContent = formatDist(trip ? m?.m : totals?.distance);
+  $("eta").textContent = trip ? (m ? eta(m.s) : "—") : totals ? eta(totals.duration) : "—";
+  $("retry-preview").hidden = Boolean(trip || preview?.state !== "error");
   $("guide-label").textContent = target?.isDestination ? "Destino final" : next ? "Próximo embarque" : "Viagem";
   $("guide-name").textContent = $("next-name").textContent;
   $("guide-distance").textContent = $("remaining").textContent;
@@ -384,15 +426,14 @@ function renderRoute() {
   if (boarding != null)
     $("boarding-average").textContent = "Embarque médio · " + waitTime(boarding);
 
-  $("road-status").textContent =
-    roadHint ||
-    (trip
-      ? next
-        ? "Aguardando GPS para traçar."
-        : destination ? "Embarques concluídos. Siga até o destino final e confirme o encerramento." : "Todos os embarques foram visitados."
-      : people.length && !planned.length
-        ? "Marque quem vai na aba Passageiros."
-        : "O trajeto é calculado ao iniciar a viagem.");
+  $("road-status").textContent = trip
+    ? roadHint || (next ? "Aguardando GPS para traçar." : destination ? "Embarques concluídos. Siga até o destino final e confirme o encerramento." : "Todos os embarques foram visitados.")
+    : !planned.length ? (people.length ? "Marque quem vai na aba Passageiros." : "Cadastre os passageiros para planejar a viagem.")
+    : preview?.state === "loading" ? "Calculando a rota planejada…"
+    : preview?.state === "error" ? preview.message
+    : totals ? (destination ? "Do primeiro embarque ao destino final." : "Do primeiro ao último embarque. Cadastre o destino final para completar a rota.") +
+      (totals.waiting === null ? " Tempo de direção, sem espera de embarque." : " Inclui espera média de embarque.") + " Sem trânsito ao vivo."
+    : "Cadastre o destino final para calcular a rota.";
   $("start").hidden = open || ending || Boolean(legacy);
   $("start").textContent = trip
     ? "Retomar GPS neste aparelho"
@@ -1805,6 +1846,7 @@ window.addEventListener("offline", () => {
   if (page === "route") renderRoute();
 });
 window.addEventListener("online", () => {
+  if (page === "route" && !trip && preview?.state === "error") { preview = null; renderRoute(); }
   if (access || waitingTicket) schedulePoll(0);
   if (open) {
     pendingFix = null;

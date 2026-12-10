@@ -162,11 +162,12 @@
               <h2 id="next-name">—</h2>
               <p id="next-address"></p>
               <div class="metrics">
-                <div><small>Pelas ruas</small><b id="remaining">—</b></div>
-                <div><small>Chegada estimada</small><b id="eta">—</b></div>
+                <div><small id="remaining-label">Pelas ruas</small><b id="remaining">—</b></div>
+                <div><small id="eta-label">Chegada estimada</small><b id="eta">—</b></div>
                 <div><small>Restantes</small><b id="left">—</b></div>
               </div>
-              <p id="road-status" class="detail"></p>
+              <p id="road-status" class="detail" role="status"></p>
+              <button id="retry-preview" type="button" hidden>Recalcular rota</button>
               <p id="boarding-average" class="detail" hidden></p>
             </div>
             <div class="actions">
@@ -344,6 +345,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=fixed-pickup-1"></script>
+    <script type="module" src="./app/main.js?v=pretrip-route-1"></script>
   </body>
 </html>
