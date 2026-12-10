@@ -354,3 +354,89 @@ test("v3 data, ordered roster, private access, GPS, alerts, wait, correction, cl
   await assert.rejects(p("choices", { van }));
   await db.close();
 });
+
+test("trip presence is private, filters departure and codes, and resets for the next trip", async () => {
+  const db = await setup(3);
+  const role = async (name, id = "") => {
+    await db.exec("reset role; set role " + name);
+    await db.query("select set_config('test.uid',$1,false)", [id]);
+  };
+  const call = async (sql, args) => (await db.query(sql, args)).rows[0].v;
+  const driver = (op, args = {}) =>
+    call("select public.van_driver($1,$2::jsonb) v", [op, JSON.stringify(args)]);
+  const codes = (trip = null) => call("select public.van_issue_pickup_codes($1) v", [trip]);
+  const enter = (code) => call("select public.van_enter_pickup_code($1) v", [code]);
+  const wait = (ticket) => call("select public.van_wait_pickup_code($1) v", [ticket]);
+  const presence = (id, going, version) => driver("roster", { op: "presence", id, going, version });
+  try {
+    await db.exec(file("upgrade-passenger-codes.sql"));
+    await db.exec(file("upgrade-pre-embarque.sql"));
+    const upgrade = file("upgrade-trip-presence.sql");
+    await db.exec(upgrade);
+    await db.exec(upgrade);
+
+    await role("authenticated", first);
+    let snapshot = await driver("snapshot");
+    assert.equal(snapshot.people[0].next_trip_going, true);
+    snapshot = await driver("roster", {
+      op: "save",
+      id: bId,
+      version: snapshot.version,
+      order: 2,
+      name: "Parada B",
+      address: "Embarque B",
+      latitude: -7.222,
+      longitude: -35.882,
+    });
+    const before = await codes();
+    await role("anon");
+    const skippedTicket = (await enter(before[aId])).ticket;
+    assert.equal((await wait(skippedTicket)).status, "waiting");
+    await assert.rejects(db.query("select next_trip_going from public.van_passengers"));
+
+    await role("authenticated", second);
+    await assert.rejects(presence(aId, false, (await driver("snapshot")).version), /inválida/);
+
+    await role("authenticated", first);
+    await assert.rejects(presence(aId, "false", snapshot.version), /Selecione/);
+    let saved = await presence(aId, false, snapshot.version);
+    assert.equal(saved.people[0].next_trip_going, false);
+    assert.deepEqual((await driver("snapshot")).people.map((p) => p.next_trip_going), [false, true]);
+    await assert.rejects(driver("open", { sender: crypto.randomUUID(), version: snapshot.version }), /lista mudou/);
+    saved = await presence(bId, false, saved.version);
+    await assert.rejects(driver("open", { sender: crypto.randomUUID(), version: saved.version }), /Marque pelo menos um/);
+    assert.equal((await driver("snapshot")).trip, null);
+    saved = await presence(bId, true, saved.version);
+    await assert.rejects(driver("open", { version: saved.version }), /transmissor ausente/);
+    assert.deepEqual((await driver("snapshot")).people.map((p) => p.next_trip_going), [false, true]);
+    assert.deepEqual(await codes(), { [bId]: before[bId] });
+
+    await role("anon");
+    assert.equal((await wait(skippedTicket)).status, "invalid");
+    const rider = await enter(before[bId]);
+    assert.equal(rider.status, "waiting");
+    assert.equal(rider.view.stop.pickup_order, 1);
+
+    await role("authenticated", first);
+    const opened = await driver("open", { sender: crypto.randomUUID(), version: saved.version });
+    assert.deepEqual(opened.trip.stops.map((p) => [p.id, p.pickup_order]), [[bId, 1]]);
+    assert.equal("next_trip_going" in opened.trip.stops[0], false);
+    assert.deepEqual(opened.people.map((p) => [p.id, p.pickup_order, p.next_trip_going]),
+      [[aId, 1, true], [bId, 2, true]]);
+    assert.equal(opened.version, (await driver("snapshot")).version);
+    await assert.rejects(presence(bId, false, opened.version), /Encerre a viagem/);
+    assert.deepEqual(await codes(opened.trip.id), { [bId]: before[bId] });
+    await role("anon");
+    assert.equal((await wait(skippedTicket)).status, "invalid");
+    assert.equal((await wait(rider.ticket)).status, "ok");
+
+    await role("authenticated", first);
+    await driver("close", { trip: opened.trip.id });
+    assert.deepEqual((await driver("history"))[0].stops.map((p) => p.id), [bId]);
+    assert.equal(Object.keys(await codes()).length, 2);
+    const next = await driver("open", { sender: crypto.randomUUID() });
+    assert.deepEqual(next.trip.stops.map((p) => p.id), [aId, bId]);
+  } finally {
+    await db.close();
+  }
+});

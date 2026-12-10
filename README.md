@@ -11,6 +11,12 @@ Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste
 3. Para habilitar **Códigos dos passageiros**, aplique `upgrade-passenger-codes.sql` depois da v6. Aplique também `upgrade-pre-embarque.sql` para liberar os códigos antes da partida. O motorista copia o código de seis números ao lado de cada nome. O passageiro informa somente esse código em **Sou passageiro**. Antes da partida, aparece **Aguardando o início da rota**. A tela acompanha a viagem assim que o motorista a inicia. Cada código vale por até seis horas e perde a validade ao terminar a viagem. Para receber push com o site fechado, o passageiro ativa os avisos durante a viagem.
 4. O painel **Relatórios** permite consultar, corrigir e exportar as viagens. A saída automática registra uma parada concluída com embarque a confirmar. A confirmação de embarque ou ausência pode ser feita com o veículo parado ou no relatório.
 
+## Presença na próxima viagem
+
+Em **Passageiros**, escolha **Vai** ou **Não vai** antes de iniciar. A lista é salva na conta do motorista e a rota, a ordem sugerida e os códigos da viagem consideram só quem vai. O cadastro e a posição na lista permanecem. Ao iniciar, a seleção é usada para aquela viagem e todos voltam a **Vai** no planejamento da viagem seguinte.
+
+Em instalações novas, aplique `upgrade-trip-presence.sql` depois de `upgrade-pre-embarque.sql`.
+
 ## Ativação do backend existente
 
 A liberação da versão usa a atualização transacional `upgrade-v6.sql` e a Edge Function `van-service` de `supabase/functions/van-service/index.ts`. Aplique no projeto indicado acima com uma conexão administrativa. O SQL contempla a instalação incompleta das versões v3–v5 e pode ser reaplicado. A função usa as credenciais fornecidas pelo ambiente do Supabase. As chaves VAPID são geradas na primeira inscrição e persistidas no esquema privado. Em `supabase/config.toml`, a verificação individual acontece na função para aceitar tanto o motorista autenticado como o convite de passageiro. A credencial administrativa existe apenas no servidor.

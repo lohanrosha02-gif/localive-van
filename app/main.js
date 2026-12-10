@@ -53,9 +53,14 @@ import { MAX_OPTIMIZED_STOPS } from "./stop-order.js?v=1";
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
+const isGoing = (passenger) => passenger.next_trip_going !== false;
+const plannedPassengers = () => people.filter(isGoing);
 let destination = null, destinationReady = false, destinationPoint = null, destinationSeq = 0, destinationTimer, destinationSaving = false;
 const routeStops = () => navigationStops(pendingStops(), destination);
-const driverPins = () => navigationStops(trip ? trip.stops : people, destination);
+const driverPins = () => navigationStops(
+  trip ? trip.stops : plannedPassengers().map((p, i) => ({ ...p, pickup_order: i + 1 })),
+  destination,
+);
 const coords = (p) => [p.longitude, p.latitude];
 const appURL = location.origin + location.pathname;
 const invite = (van, id, code) => inviteURL(appURL, van, id, code);
@@ -327,7 +332,8 @@ function renderRoute() {
     next = list[0],
     navList = routeStops(),
     target = navList[0],
-    p = trip ? target : people[0];
+    planned = trip ? [] : plannedPassengers(),
+    p = trip ? target : planned[0];
   $("destination-value").textContent = destination?.address || "Nenhum destino cadastrado";
   const nearDestination = Boolean(trip && !list.length && destination && gps && metres(coords(gps), coords(destination)) <= 50);
   if (nearDestination) $("destination-status").textContent = "Van próxima do destino. Confirme o encerramento quando estiver estacionado.";
@@ -354,11 +360,11 @@ function renderRoute() {
         : "Viagem ainda não iniciada";
   $("next-name").textContent =
     p?.name ||
-    (trip || people.length
-      ? "Paradas concluídas"
+    (trip ? "Paradas concluídas" : people.length
+      ? "Nenhum passageiro marcado como Vai"
       : "Nenhum passageiro cadastrado");
   $("next-address").textContent = p?.address || "";
-  $("left").textContent = String(trip ? list.length : people.length);
+  $("left").textContent = String(trip ? list.length : planned.length);
   const boarding = boardingEstimate();
   const metrics = target && gps && routeMetrics(gps, navList, boarding),
     m = metrics?.stops[target?.id];
@@ -384,12 +390,14 @@ function renderRoute() {
       ? next
         ? "Aguardando GPS para traçar."
         : destination ? "Embarques concluídos. Siga até o destino final e confirme o encerramento." : "Todos os embarques foram visitados."
-      : "O trajeto é calculado ao iniciar a viagem.");
+      : people.length && !planned.length
+        ? "Marque quem vai na aba Passageiros."
+        : "O trajeto é calculado ao iniciar a viagem.");
   $("start").hidden = open || ending || Boolean(legacy);
   $("start").textContent = trip
     ? "Retomar GPS neste aparelho"
     : "Iniciar viagem";
-  $("start").disabled = (!people.length && !trip) || destinationSaving || !$("destination-form").hidden;
+  $("start").disabled = (!planned.length && !trip) || destinationSaving || !$("destination-form").hidden;
   $("end").textContent = destination && !list.length ? "Finalizar no destino" : "Finalizar viagem";
   $("end").hidden = !trip;
   $("wait-card").hidden = !next || !trip || Boolean(legacy);
@@ -716,6 +724,7 @@ async function requestWake() {
 $("start").onclick = () =>
   run($("start"), async () => {
     if (destinationSaving || !$("destination-form").hidden) throw Error("Salve ou cancele a edição do destino.");
+    const startVersion = trip ? undefined : version;
     const currentDestination = await readDestination();
     destination = normalizeDestination(currentDestination);
     destinationReady = true;
@@ -728,11 +737,17 @@ $("start").onclick = () =>
       throw Error(
         "A primeira leitura está imprecisa ou atrasada. Aguarde o GPS e tente iniciar novamente.",
       );
-    if (epoch !== sessionEpoch || !authMode) return;
+    if (epoch !== sessionEpoch || !authMode || page !== "route") return;
     let opened;
     try {
-      opened = await driver("open", { sender });
+      opened = await driver("open", { sender, version: startVersion });
     } catch (e) {
+      if (e.message.startsWith("A lista mudou")) {
+        adopt(await driver("snapshot"));
+        setPins(driverPins());
+        renderRoute();
+        throw e;
+      }
       if (!e.message.includes("outro aparelho")) throw e;
       if (
         !(await modal(
@@ -1018,7 +1033,7 @@ async function writeRoster(opts) {
     renderRoster();
     msg("Lista de passageiros salva no Supabase.");
   } catch (e) {
-    if (Array.isArray(opts) || e.message.includes("outro aparelho")) {
+    if (Array.isArray(opts) || opts.op === "presence" || e.message.includes("outro aparelho")) {
       const snapshot = await driver("snapshot").catch(() => null);
       if (snapshot) adopt(snapshot);
       renderRoster();
@@ -1070,10 +1085,11 @@ $("optimize-order").onclick = () =>
   run($("optimize-order"), async () => {
     if (legacy || trip || rosterSaving || editId)
       throw Error("Conclua a edição ou a viagem antes de otimizar os embarques.");
-    if (people.length > MAX_OPTIMIZED_STOPS)
-      throw Error("A otimização automática aceita até " + MAX_OPTIMIZED_STOPS + " passageiros.");
+    const snapshot = plannedPassengers(), initialVersion = version, epoch = sessionEpoch;
+    if (snapshot.length < 2) throw Error("Marque pelo menos dois passageiros como Vai para otimizar.");
+    if (snapshot.length > MAX_OPTIMIZED_STOPS)
+      throw Error("A otimização automática aceita até " + MAX_OPTIMIZED_STOPS + " passageiros que vão nesta viagem.");
     if (!navigator.geolocation) throw Error("Ative a localização para calcular a ordem a partir da van.");
-    const snapshot = people.slice(), initialVersion = version, epoch = sessionEpoch;
     const current = () => (
       epoch === sessionEpoch && page === "people" && !trip && !editId &&
       !rosterSaving && version === initialVersion
@@ -1105,8 +1121,10 @@ $("optimize-order").onclick = () =>
       if (destination) el("p", "Destino final após os embarques: " + destination.address, body);
     }, "Salvar ordem");
     if (!confirmed || !current()) return;
-    const working = snapshot.slice(), moves = [];
-    proposed.forEach((stop, order) => {
+    const working = people.slice(), moves = [];
+    let next = 0;
+    const reordered = working.map((passenger) => isGoing(passenger) ? proposed[next++] : passenger);
+    reordered.forEach((stop, order) => {
       const index = working.indexOf(stop);
       if (index === order) return;
       working.splice(index, 1);
@@ -1116,13 +1134,37 @@ $("optimize-order").onclick = () =>
     await writeRoster(moves);
     msg("Ordem de embarque otimizada e salva.");
   });
+function renderPresence(row, passenger, going) {
+  const id = "presence-" + passenger.id;
+  const control = button("", row, async () => {
+    if (trip || rosterSaving) return;
+    if (editId) throw Error("Salve ou cancele a edição do passageiro primeiro.");
+    try {
+      await writeRoster({ op: "presence", id: passenger.id, going: !going });
+      msg(going ? "Passageiro fora da próxima rota." : "Passageiro incluído na próxima rota.");
+    } finally {
+      $(id)?.focus();
+    }
+  });
+  control.id = id;
+  control.className = "roster-presence";
+  control.setAttribute("role", "switch");
+  control.setAttribute("aria-checked", String(going));
+  control.setAttribute("aria-label", "Presença nesta viagem de " + passenger.name);
+  control.disabled = Boolean(trip);
+  if (trip) control.title = "A presença é definida antes de iniciar a viagem.";
+  el("span", "Presença nesta viagem", control);
+  el("span", going ? "Vai" : "Não vai", control).className = "roster-presence-status";
+  el("span", "", control).className = "roster-presence-track";
+}
 function renderRoster() {
   disposeRosterDrag?.();
   disposeRosterDrag = null;
   const out = $("roster");
   out.replaceChildren();
   $("add-person").hidden = Boolean(legacy || trip);
-  $("optimize-order").hidden = Boolean(legacy || trip) || people.length < 2;
+  const plannedCount = plannedPassengers().length;
+  $("optimize-order").hidden = Boolean(legacy || trip) || plannedCount < 2;
   $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
   if (legacy)
     el(
@@ -1130,7 +1172,8 @@ function renderRoster() {
       "Cadastro disponível para consulta até a atualização do banco.",
       out,
     );
-  const canPrepare = pretripCodes && !trip && !legacy && people.length > 0;
+  const canPrepare = pretripCodes && !trip && !legacy && plannedCount > 0;
+  const onTrip = new Set(trip?.stops.map((stop) => stop.id));
   if (trip && !legacy)
     el(
       "p",
@@ -1193,6 +1236,8 @@ function renderRoster() {
       remove.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
     }
     el("p", p.address || "Endereço ainda não informado", row);
+    const going = trip ? onTrip.has(p.id) : isGoing(p);
+    if (!legacy && typeof p.next_trip_going === "boolean") renderPresence(row, p, going);
     const act = el("div", "", row);
     act.className = "actions roster-actions";
     const codePair = el("div", "", act);
@@ -1201,7 +1246,7 @@ function renderRoster() {
     const mapButton = button("Ver no mapa", act, () => focus(coords(p), 17));
     mapButton.className = "roster-map-button";
     if (legacy) return;
-    if (trip?.share_id && trip.stops.some((s) => s.id === p.id)) {
+    if (trip?.share_id && going) {
       if (shortCodes) codeRows.set(p.id, codePair);
       else if (shortCodes === false) {
         codePair.classList.add("roster-code-pair-single");
@@ -1210,7 +1255,7 @@ function renderRoster() {
         );
         codePair.hidden = false;
       }
-    } else if (!trip && canPrepare) {
+    } else if (!trip && canPrepare && going) {
       codeRows.set(p.id, codePair);
     }
   });

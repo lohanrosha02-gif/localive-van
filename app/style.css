@@ -1180,3 +1180,44 @@ nav .icon { width: 17px; height: 17px; }
   padding-left: 1.7rem;
 }
 .order-preview li { margin: 4px 0; }
+
+.roster-presence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 40px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin: 10px 0;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: .85rem;
+}
+.roster-presence[aria-checked="true"] {
+  background: var(--accent-surface);
+  border-color: #483a60;
+}
+.roster-presence-status { color: var(--muted); white-space: nowrap; }
+.roster-presence[aria-checked="true"] .roster-presence-status { color: var(--accent); }
+.roster-presence-track {
+  display: flex;
+  align-items: center;
+  width: 40px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #444650;
+}
+.roster-presence-track::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #cfced7;
+}
+.roster-presence[aria-checked="true"] .roster-presence-track {
+  justify-content: end;
+  background: var(--accent-primary);
+}
+.roster-presence[aria-checked="true"] .roster-presence-track::before { background: #fff; }
+#roster.is-reordering .roster-presence,
+#roster.is-saving-order .roster-presence { pointer-events: none; }
