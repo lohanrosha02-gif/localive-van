@@ -1178,7 +1178,7 @@ function renderRoster() {
     el(
       "p",
       shortCodes
-        ? "Informe a cada passageiro o código de 6 números do próprio embarque."
+        ? "Cada passageiro usa seu código fixo de 6 números."
         : "Acessos desta viagem",
       out,
     );
@@ -1238,25 +1238,18 @@ function renderRoster() {
     el("p", p.address || "Endereço ainda não informado", row);
     const going = trip ? onTrip.has(p.id) : isGoing(p);
     if (!legacy && typeof p.next_trip_going === "boolean") renderPresence(row, p, going);
-    const act = el("div", "", row);
-    act.className = "actions roster-actions";
-    const codePair = el("div", "", act);
-    codePair.className = "roster-code-pair";
-    codePair.hidden = true;
-    const mapButton = button("Ver no mapa", act, () => focus(coords(p), 17));
-    mapButton.className = "roster-map-button";
     if (legacy) return;
-    if (trip?.share_id && going) {
-      if (shortCodes) codeRows.set(p.id, codePair);
-      else if (shortCodes === false) {
-        codePair.classList.add("roster-code-pair-single");
-        button("Copiar código", codePair, () =>
-          copy(p.pickup_token, "Código individual"),
-        );
-        codePair.hidden = false;
-      }
-    } else if (!trip && canPrepare && going) {
+    const activePickup = Boolean(trip?.share_id && going);
+    const shortCode = activePickup ? shortCodes === true : !trip && canPrepare && going;
+    if (!shortCode && !(activePickup && shortCodes === false)) return;
+    const codePair = el("div", "", row);
+    codePair.className = "roster-code-pair";
+    codePair.hidden = shortCode;
+    if (shortCode) {
       codeRows.set(p.id, codePair);
+    } else {
+      codePair.classList.add("roster-code-pair-single");
+      button("Copiar código", codePair, () => copy(p.pickup_token, "Código individual"));
     }
   });
   if (sortable) disposeRosterDrag = bindRosterDrag(out,
@@ -1298,7 +1291,7 @@ function showJoinMode() {
   $("invite-form").hidden = shortCodes !== false;
   $("identity-form").hidden = true;
   $("join-lead").textContent = shortCodes === true
-    ? "Digite o código de 6 números que o motorista passou."
+    ? "Digite seu código fixo de 6 números."
     : shortCodes === false
       ? "Use o acesso enviado pelo motorista."
       : "Conectando ao LobiDrive…";
@@ -1450,7 +1443,7 @@ $("pickup-form").onsubmit = (event) => {
     }
     if (result.status !== "ok") {
       $("pickup-code").select();
-      throw Error("Código inválido ou viagem encerrada. Confira com o motorista.");
+      throw Error("Código inválido ou embarque indisponível. Confira com o motorista.");
     }
     await openPassenger(result.access, epoch, result.view, start);
   });
@@ -1771,7 +1764,7 @@ async function poll() {
     if (ticket) {
       if (data.status === "waiting") showWaitingPassenger(data);
       else if (data.status === "ok") return await openPassenger(data.access, epoch, data.view, start);
-      else throw Error("Viagem encerrada ou código expirado.");
+      else throw Error("Viagem encerrada ou acesso expirado.");
     } else applyView(data, performance.now() - start);
     msg("");
   } catch (e) {
@@ -1789,7 +1782,9 @@ async function poll() {
       $("invite").value = "";
       history.replaceState(null, "", appURL);
       msg(
-        "Viagem encerrada ou acesso expirado. Peça um novo código ao motorista.",
+        shortCodes
+          ? "Viagem encerrada ou acesso expirado. Use o mesmo código para entrar novamente."
+          : "Viagem encerrada ou acesso expirado. Confira seu convite com o motorista.",
       );
       return;
     }
@@ -1877,7 +1872,7 @@ if (!signed() && !location.hash) {
           showWaitingPassenger(data);
           schedulePoll(1700);
         } else if (data.status === "ok") await openPassenger(data.access, epoch, data.view);
-        else throw Error("Viagem encerrada ou código expirado.");
+        else throw Error("Viagem encerrada ou acesso expirado.");
       } else if (saved) await openPassenger(saved, epoch);
     } catch (error) {
       if (epoch !== viewEpoch) return;

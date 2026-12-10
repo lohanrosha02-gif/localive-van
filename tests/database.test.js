@@ -440,3 +440,97 @@ test("trip presence is private, filters departure and codes, and resets for the 
     await db.close();
   }
 });
+
+test("a fixed code preserves existing numbers and renews only the trip session", async () => {
+  const db = await setup(3);
+  const role = async (name, id = "") => {
+    await db.exec("reset role; set role " + name);
+    await db.query("select set_config('test.uid',$1,false)", [id]);
+  };
+  const call = async (sql, args) => (await db.query(sql, args)).rows[0].v;
+  const driver = (op, a = {}) => call("select public.van_driver($1,$2::jsonb) v", [op, JSON.stringify(a)]);
+  const codes = (trip = null) => call("select public.van_issue_pickup_codes($1) v", [trip]);
+  const enter = (code) => call("select public.van_enter_pickup_code($1) v", [code]);
+  const wait = (ticket) => call("select public.van_wait_pickup_code($1) v", [ticket]);
+  const fixed = "001327";
+
+  try {
+    for (const name of ["upgrade-passenger-codes.sql", "upgrade-pre-embarque.sql", "upgrade-trip-presence.sql"])
+      await db.exec(file(name));
+    await role("authenticated", first);
+    await codes();
+    await role("postgres");
+    await db.query(
+      "update van_private.pretrip_codes set code=$1, expires_at=now()-interval '1 minute' where passenger_id=$2",
+      [fixed, aId],
+    );
+    const upgrade = file("upgrade-fixed-passenger-codes.sql");
+    await db.exec(upgrade);
+    await db.exec(upgrade);
+
+    await role("authenticated", first);
+    const snapshot = await driver("snapshot");
+    await driver("roster", {
+      op: "save", id: bId, version: snapshot.version, order: 2, name: "Embarque B",
+      address: "Endereço de teste", latitude: -7.222, longitude: -35.882,
+    });
+    const initial = await codes();
+    assert.equal(initial[aId], fixed);
+    assert.match(initial[bId], /^\d{6}$/);
+    assert.notEqual(initial[bId], fixed);
+    assert.deepEqual(await codes(), initial);
+
+    await role("authenticated", second);
+    assert.deepEqual(await codes(), {});
+    await assert.rejects(db.query("select code from van_private.fixed_pickup_codes"));
+    await role("anon");
+    await assert.rejects(codes());
+    await assert.rejects(db.query("select code from van_private.fixed_pickup_codes"));
+    const waiting = await enter(fixed);
+    assert.equal(waiting.status, "waiting");
+    assert.equal(waiting.view.stop.id, aId);
+    assert.equal((await enter(fixed)).ticket, waiting.ticket);
+
+    await role("authenticated", first);
+    const { trip } = await driver("open", { sender: crypto.randomUUID() });
+    assert.deepEqual(await codes(trip.id), initial);
+    await role("anon");
+    assert.equal((await enter(fixed)).view.trip, trip.id);
+    assert.equal((await wait(waiting.ticket)).status, "ok");
+
+    await role("authenticated", first);
+    await driver("close", { trip: trip.id });
+    const latest = await driver("snapshot");
+    await driver("roster", { op: "presence", id: aId, going: false, version: latest.version });
+    assert.deepEqual(await codes(), { [bId]: initial[bId] });
+    await role("anon");
+    assert.equal((await enter(fixed)).status, "invalid");
+    assert.equal((await wait(waiting.ticket)).status, "invalid");
+
+    await role("authenticated", first);
+    const skipped = await driver("open", { sender: crypto.randomUUID() });
+    assert.deepEqual(await codes(skipped.trip.id), { [bId]: initial[bId] });
+    await role("anon");
+    assert.equal((await enter(fixed)).status, "invalid");
+    await role("authenticated", first);
+    await driver("close", { trip: skipped.trip.id });
+
+    await role("anon");
+    const nextWaiting = await enter(fixed);
+    assert.equal(nextWaiting.status, "waiting");
+    assert.notEqual(nextWaiting.ticket, waiting.ticket);
+    assert.equal((await wait(waiting.ticket)).status, "invalid");
+
+    await role("authenticated", first);
+    const following = await driver("open", { sender: crypto.randomUUID() });
+    assert.deepEqual(await codes(following.trip.id), initial);
+    await role("anon");
+    assert.equal((await enter(fixed)).view.trip, following.trip.id);
+
+    const invalid = ["000000", "999999", "123456"].find((code) => !Object.values(initial).includes(code));
+    for (let i = 0; i < 10; i++) assert.equal((await enter(invalid)).status, "invalid");
+    assert.equal((await enter(fixed)).status, "limited");
+  } finally {
+    await db.close();
+  }
+});

@@ -8,14 +8,14 @@ Aplicação de viagens de van em Campina Grande. O site usa o GitHub Pages deste
 
 1. O motorista entra com o e-mail e a senha cadastrados, abre **Passageiros**, confere os pontos de embarque no mapa e ajusta a ordem de busca arrastando a alça de seis pontos dos passageiros (antes de iniciar a viagem). No teclado, use as setas, Home ou End na alça. Em **Otimizar ordem**, o motorista compara e confirma uma proposta pelas ruas, a partir da posição atual, para listas de 2 a 20 passageiros.
 2. Ao iniciar a viagem, permite o GPS e mantém a página aberta no aparelho transmissor. A linha roxa acompanha as ruas até o próximo passageiro. A próxima manobra aparece acima do mapa com o nome da rua quando disponível. A previsão incorpora o ritmo observado da van e a espera média medida nas paradas anteriores.
-3. Para habilitar **Códigos dos passageiros**, aplique `upgrade-passenger-codes.sql` depois da v6. Aplique também `upgrade-pre-embarque.sql` para liberar os códigos antes da partida. O motorista copia o código de seis números ao lado de cada nome. O passageiro informa somente esse código em **Sou passageiro**. Antes da partida, aparece **Aguardando o início da rota**. A tela acompanha a viagem assim que o motorista a inicia. Cada código vale por até seis horas e perde a validade ao terminar a viagem. Para receber push com o site fechado, o passageiro ativa os avisos durante a viagem.
+3. O motorista copia o código fixo de seis números no cartão do passageiro. Ele usa o mesmo código em **Sou passageiro** nas viagens em que estiver marcado como **Vai**. Antes da partida, aparece **Aguardando o início da rota**. A sessão de acompanhamento termina com a viagem, e o código pode ser usado de novo para a próxima. Para receber push com o site fechado, o passageiro ativa os avisos durante a viagem.
 4. O painel **Relatórios** permite consultar, corrigir e exportar as viagens. A saída automática registra uma parada concluída com embarque a confirmar. A confirmação de embarque ou ausência pode ser feita com o veículo parado ou no relatório.
 
 ## Presença na próxima viagem
 
 Em **Passageiros**, escolha **Vai** ou **Não vai** antes de iniciar. A lista é salva na conta do motorista e a rota, a ordem sugerida e os códigos da viagem consideram só quem vai. O cadastro e a posição na lista permanecem. Ao iniciar, a seleção é usada para aquela viagem e todos voltam a **Vai** no planejamento da viagem seguinte.
 
-Em instalações novas, aplique `upgrade-trip-presence.sql` depois de `upgrade-pre-embarque.sql`.
+Em instalações novas, depois da v6, aplique `upgrade-passenger-codes.sql`, `upgrade-pre-embarque.sql`, `upgrade-trip-presence.sql` e `upgrade-fixed-passenger-codes.sql`, nessa ordem.
 
 ## Ativação do backend existente
 
