@@ -37,7 +37,7 @@ self.addEventListener("message", (e) => {
             "binding",
           );
         else s.delete("binding");
-      }).then(() => e.ports[0]?.postMessage(e.data.persistent ? { persistent: true } : true)),
+      }).then(() => e.ports[0]?.postMessage(e.data.persistent ? { persistent: true, test: true } : true)),
     );
   }
 });
@@ -51,17 +51,20 @@ self.addEventListener("push", (e) =>
         Date.now() - Date.parse(data.at) > 120000
       )
         return;
-      const event = data.trip + "/" + data.passenger;
+      const test = data.type === "test" && typeof data.test === "string";
+      if (data.type === "test" && !test) return;
+      const event = (test ? "test/" + data.test : data.trip) + "/" + data.passenger;
+      const dedup = test ? "lastTest" : "last";
       const binding = await change((s, done) => {
         const q = s.get("binding");
         q.onsuccess = () => {
           const b = q.result;
-          if (!b || b.passenger !== data.passenger || (!b.persistent && b.trip !== data.trip))
+          if (!b || b.passenger !== data.passenger || (test ? !b.persistent : (!b.persistent && b.trip !== data.trip)))
             return;
-          const last = s.get("last");
+          const last = s.get(dedup);
           last.onsuccess = () => {
             if (last.result === event) return;
-            s.put(event, "last");
+            s.put(event, dedup);
             done(b);
           };
         };
@@ -69,16 +72,17 @@ self.addEventListener("push", (e) =>
       if (!binding) return;
       try {
         await self.registration.showNotification("LobiDrive", {
-          body: MESSAGE,
+          body: test ? "Teste de notificação recebido! Seus avisos estão funcionando." : MESSAGE,
           tag: event,
           vibrate: [220, 100, 220],
           data: { event },
           icon: "./brand/lobidrive-36-192.png",
         });
       } catch (e) {
-        await change((s) => s.delete("last"));
+        await change((s) => s.delete(dedup));
         throw e;
       }
+      if (test) return;
       for (const c of await clients.matchAll({
         type: "window",
         includeUncontrolled: true,

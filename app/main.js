@@ -13,7 +13,8 @@ import {
   passengerCodes,
   passengerWaiting,
   notification,
-} from "./api.js?v=push-permanent-1";
+  testNotification,
+} from "./api.js?v=push-test-1";
 import {
   $,
   el,
@@ -121,7 +122,7 @@ let riderRoute = null, riderRouteTask = null, riderRouteEpoch = 0, riderRouteRet
 let regPromise;
 const sw = () =>
   (regPromise ||= navigator.serviceWorker
-    .register("./sw.js?v=push-permanent-1", { scope: "./" })
+    .register("./sw.js?v=push-test-1", { scope: "./" })
     .then(() => navigator.serviceWorker.ready)
     .catch((e) => {
       regPromise = null;
@@ -1398,6 +1399,8 @@ function resetViewer() {
   $("push-status").textContent = "";
   $("enable-push").hidden = true;
   $("disable-push").hidden = true;
+  $("test-push").hidden = true;
+  $("test-push-status").textContent = "";
   $("pickup-code").value = "";
   showJoinMode();
 }
@@ -1538,8 +1541,10 @@ function setPushStatus(t) {
   $("push-status").textContent = t;
   $("enable-push").hidden = pushOn;
   $("disable-push").hidden = !pushOn;
+  $("test-push").hidden = !pushOn;
+  if (!pushOn) $("test-push-status").textContent = "";
 }
-async function bind(reg, passId) {
+async function bind(reg, passId, requireTest = false) {
   // A newly installed service worker may still be activating.
   const next = reg.installing || reg.waiting;
   if (next && next.state !== "activated") {
@@ -1560,7 +1565,7 @@ async function bind(reg, passId) {
     ch.port1.onmessage = ({ data }) => {
       clearTimeout(timeout);
       ch.port1.close();
-      if (data?.persistent === true) resolve();
+      if (data?.persistent === true && (!requireTest || data?.test === true)) resolve();
       else reject(Error("Atualize a página para concluir a ativação dos avisos."));
     };
     if (!reg.active) { clearTimeout(timeout); ch.port1.close(); reject(Error("Serviço de avisos indisponível.")); return; }
@@ -1668,6 +1673,28 @@ $("enable-push").onclick = () =>
     if (!result?.active) throw Error("O servidor não confirmou a ativação dos avisos.");
     pushOn = true;
     setPushStatus(pushActive);
+  });
+$("test-push").onclick = () =>
+  run($("test-push"), async () => {
+    const epoch = viewEpoch, id = own?.id;
+    const label = $("test-push-status");
+    if (!id || !pushOn || Notification.permission !== "granted") {
+      label.textContent = "Ative as notificações primeiro.";
+      return;
+    }
+    label.textContent = "Solicitando teste ao servidor…";
+    try {
+      const reg = await sw(), sub = await reg.pushManager.getSubscription();
+      if (!sub) throw Error("Ative as notificações novamente neste aparelho.");
+      await bind(reg, id, true);
+      if (epoch !== viewEpoch || own?.id !== id) return;
+      const result = await testNotification({ ...pushCredentials(), endpoint: sub.endpoint });
+      if (epoch !== viewEpoch || own?.id !== id) return;
+      if (!result?.scheduled) throw Error("O servidor não confirmou o teste.");
+      label.textContent = "Teste agendado! Bloqueie a tela ou feche o site agora. O envio ocorre em cerca de 5 segundos.";
+    } catch (error) {
+      if (epoch === viewEpoch && own?.id === id) label.textContent = error.message;
+    }
   });
 $("disable-push").onclick = () =>
   run($("disable-push"), async () => {
