@@ -4,6 +4,7 @@ import gzip
 import json
 import re
 from pathlib import Path
+from datetime import datetime
 import osmium
 
 BOUNDS = (-36.08, -7.38, -35.70, -7.10)
@@ -79,8 +80,20 @@ class Roads(osmium.SimpleHandler):
             for a in fr:
                 for b in to: self.turns.append([None,self.road_ids[a],self.road_ids[b],rule,[self.road_ids[m.ref] for m in via]])
 if __name__=='__main__':
-    p=argparse.ArgumentParser(); p.add_argument('pbf'); p.add_argument('out'); args=p.parse_args()
-    source=osmium.io.Reader(args.pbf); timestamp=source.header().get('osmosis_replication_timestamp'); source.close()
+    p = argparse.ArgumentParser()
+    p.add_argument('pbf')
+    p.add_argument('out')
+    p.add_argument('--state', type=Path, help='Replication state for a PBF without a timestamp header')
+    args = p.parse_args()
+    source = osmium.io.Reader(args.pbf)
+    timestamp = source.header().get('osmosis_replication_timestamp')
+    source.close()
+    if not timestamp and args.state:
+        state = args.state.read_text(encoding='utf-8')
+        match = re.search(r'^timestamp=(.+)$', state, re.MULTILINE)
+        if match:
+            timestamp = match.group(1).strip().replace(r'\:', ':')
+    datetime.fromisoformat(timestamp)
     data=Roads(); data.apply_file(args.pbf)
     assert len(data.ways)>1000 and len(data.nodes)>5000
     out=dict(bounds=BOUNDS,timestamp=timestamp,nodes=data.nodes,ways=data.ways,names=list(data.names),turns=data.turns,addresses=data.addresses)

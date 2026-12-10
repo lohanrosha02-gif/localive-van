@@ -14,7 +14,7 @@ permissions:
   contents: read
 concurrency:
   group: campina-road-update
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -32,10 +32,19 @@ jobs:
           node-version: '22'
       - name: Gerar malha a partir do extrato oficial
         run: |
-          curl --fail --location --retry 2 --max-time 300 \
+          python -m pip install osmium==4.3.2
+          source_url=https://download.openstreetmap.fr/extracts/south-america/brazil/northeast
+          if curl --fail --location --connect-timeout 15 --max-time 100 \
+              "$source_url/paraiba-latest.osm.pbf" --output "$RUNNER_TEMP/paraiba.pbf" &&
+            curl --fail --location --connect-timeout 10 --max-time 20 \
+              "$source_url/paraiba.state.txt" --output "$RUNNER_TEMP/paraiba.state" &&
+            python scripts/build-roads.py "$RUNNER_TEMP/paraiba.pbf" "$RUNNER_TEMP/campina.json.gz" \
+              --state "$RUNNER_TEMP/paraiba.state"; then
+            exit 0
+          fi
+          curl --fail --location --connect-timeout 15 --max-time 220 \
             https://download.geofabrik.de/south-america/brazil/nordeste-latest.osm.pbf \
             --output "$RUNNER_TEMP/nordeste.pbf"
-          python -m pip install osmium==4.3.2
           python scripts/build-roads.py "$RUNNER_TEMP/nordeste.pbf" "$RUNNER_TEMP/campina.json.gz"
       - name: Validar e publicar somente os dados
         run: |
