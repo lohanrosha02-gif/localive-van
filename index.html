@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
-    <link rel="stylesheet" href="./app/style.css?v=flloro-footer-1" />
+    <link rel="stylesheet" href="./app/style.css?v=nav-1" />
     <link rel="stylesheet" href="./app/vendor/leaflet.css" />
   </head>
   <body>
@@ -167,6 +167,7 @@
                 <div><small>Restantes</small><b id="left">—</b></div>
               </div>
               <p id="road-status" class="detail"></p>
+              <p id="boarding-average" class="detail" hidden></p>
             </div>
             <div class="actions">
               <button id="start" class="primary">Iniciar viagem</button
@@ -189,6 +190,7 @@
           <div class="actions">
             <button id="add-person" class="primary">Adicionar passageiro</button
             ><button id="refresh-list">Atualizar lista</button>
+            <button id="optimize-order" type="button" hidden>Otimizar ordem</button>
           </div>
           <button id="share" hidden>Copiar convite da viagem</button>
           <form id="person-form" class="card" hidden>
@@ -276,6 +278,10 @@
           </div>
           <div class="guide-metric"><small>Distância</small><strong id="guide-distance">—</strong></div>
           <div class="guide-metric"><small>Chegada</small><strong id="guide-eta">—</strong></div>
+          <div class="guide-maneuver">
+            <strong id="maneuver-label" role="status"></strong>
+            <span id="maneuver-distance"></span>
+          </div>
         </div>
         <div id="map"></div>
         <p id="map-status" role="status" hidden></p>
@@ -338,6 +344,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=clean-copy-1"></script>
+    <script type="module" src="./app/main.js?v=nav-1"></script>
   </body>
 </html>

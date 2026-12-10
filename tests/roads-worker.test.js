@@ -8,7 +8,13 @@ test("the driver overview includes street geometry for every reachable pickup", 
   );
   const messages = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(data);
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    return String(url).includes("/road-data/")
+      ? new Response("", { status: 503 })
+      : new Response(data);
+  };
   globalThis.self = { postMessage: (message) => messages.push(message) };
   try {
     await import("../app/roads-worker.js");
@@ -19,6 +25,8 @@ test("the driver overview includes street geometry for every reachable pickup", 
     ];
     await self.onmessage({ data: { id: 1, type: "route", points } });
     assert.equal(messages[0].error, undefined);
+    assert.match(requests[0], /\/road-data\//);
+    assert.match(requests[1], /\/data\/campina\.json\.gz$/);
     assert.equal(messages[0].value.length, 2);
     assert.ok(messages[0].value.every((leg) => leg.coordinates.length > 8));
     await self.onmessage({

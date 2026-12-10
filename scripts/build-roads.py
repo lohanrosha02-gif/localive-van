@@ -64,7 +64,7 @@ class Roads(osmium.SimpleHandler):
                 if i not in self.ids:
                     self.ids[i]=len(self.nodes); self.nodes.append(self.coords[i])
                 line.append(self.ids[i])
-            self.ways.append([wid,direction,max(5,round(speed)),self.names[name],line])
+            self.ways.append([wid,direction,max(5,round(speed)),self.names[name],line,tags.get('junction') in ('roundabout','circular')])
     def relation(self,r):
         if r.tags.get('type')!='restriction' or 'motorcar' in r.tags.get('except','').split(';'): return
         rule=r.tags.get('restriction:motorcar',r.tags.get('restriction:motor_vehicle',r.tags.get('restriction','')))

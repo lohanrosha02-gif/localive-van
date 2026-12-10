@@ -1156,3 +1156,27 @@ nav .icon { width: 17px; height: 17px; }
 .flloro-footer-mark { display:block; width:28px; height:3px; border-radius:2px; background:#c000ff; }
 .flloro-footer-word { display:block; color:#a1a1aa; font-family:var(--font-display); font-size:1.1rem; font-weight:400; letter-spacing:-.025em; line-height:1.25; }
 .flloro-footer-word strong { color:#ededf0; font-weight:600; }
+
+.guide-maneuver {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+#maneuver-label { font-size: .9rem; }
+#maneuver-distance {
+  color: var(--accent);
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#boarding-average { margin-top: 6px; }
+.order-preview {
+  max-height: min(35svh, 17rem);
+  overflow: auto;
+  padding-left: 1.7rem;
+}
+.order-preview li { margin: 4px 0; }

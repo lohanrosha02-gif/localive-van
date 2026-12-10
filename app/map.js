@@ -118,14 +118,15 @@ export function setFix(p) {
 }
 function drawAccuracy() {
   const p = navigation && fix && Number.isFinite(fix.accuracy) ? fix : null;
+  const center = p ? p.raw || xy(p) : null;
   if (mode === "raster") {
     if (!p) {
       accuracyCircle?.remove();
       accuracyCircle = null;
     } else if (accuracyCircle) {
-      accuracyCircle.setLatLng(ll(xy(p))).setRadius(p.accuracy);
+      accuracyCircle.setLatLng(ll(center)).setRadius(p.accuracy);
     } else {
-      accuracyCircle = L.circle(ll(xy(p)), {
+      accuracyCircle = L.circle(ll(center), {
         radius: p.accuracy,
         color: "#5b00a8",
         weight: 1,
@@ -142,9 +143,9 @@ function drawAccuracy() {
     ? Array.from({ length: 33 }, (_, index) => {
         const angle = ((index % 32) * Math.PI) / 16;
         return [
-          p.longitude +
-            (radius * Math.cos(angle)) / Math.cos((p.latitude * Math.PI) / 180),
-          p.latitude + radius * Math.sin(angle),
+          center[0] +
+            (radius * Math.cos(angle)) / Math.cos((center[1] * Math.PI) / 180),
+          center[1] + radius * Math.sin(angle),
         ];
       })
     : null;

@@ -39,14 +39,17 @@ import {
   resize,
   setDriverNavigation,
   setCompassHeading,
-} from "./map.js?v=guia-1";
-import { roads, routeReadout, searchAddress } from "./routing.js?v=20261208-mapa";
-import { metres } from "./roads.js?v=20261208";
+} from "./map.js?v=nav-1";
+import { roads, routeReadout, searchAddress } from "./routing.js?v=nav-1";
+import { metres } from "./roads.js?v=20261209-nav";
 import { reports } from "./reports.js?v=destino-2";
 import { inviteURL, parseInvite, passengerAccess } from "./invites.js?v=guia-1";
 import { compassHeading } from "./orientation.js";
 import { normalizeDestination, navigationStops } from "./destination.js";
 import { bindRosterDrag } from "./roster-drag.js?v=1";
+import { averageBoarding, collectPace, maneuverText, mappedFix, nextManeuver, paceFactor, trackLeg } from "./navigation.js?v=1";
+import { MAX_OPTIMIZED_STOPS } from "./stop-order.js?v=1";
+
 
 const liveText = "Sua van está chegando! Prepare-se para embarcar.";
 const pendingStops = () => trip?.stops.filter((s) => !s.finished_at) || [];
@@ -80,6 +83,7 @@ let compassListening = false,
   compassAt = 0;
 let driverSyncedAt = 0;
 let rosterSaving = false, disposeRosterDrag = null;
+let historicalStops = [], pace = null;
 let shortCodes = null, codeCheck;
 let pretripCodes = false, waitingTicket = null;
 const riderSession = "lobidrive.pickup.access";
@@ -154,13 +158,16 @@ function change(pageName) {
     setPins(driverPins());
     setLine(plan?.first.coordinates || null, false, plan?.overview);
     telemetry();
-    setFix(gps);
+    setFix(mappedFix(gps, plan?.match));
     renderRoute();
   }
   if (page === "reports")
     run(null, () =>
       reports(legacy, async () => {
-        if (!legacy) adopt(await driver("snapshot"));
+        if (!legacy) {
+          adopt(await driver("snapshot"));
+          await loadBoardingHistory(sessionEpoch);
+        }
       }),
     );
   if (page === "rider") {
@@ -178,6 +185,17 @@ function adopt(snapshot) {
   people = snapshot.people || [];
   version = snapshot.version;
   trip = snapshot.trip || null;
+}
+async function loadBoardingHistory(epoch) {
+  try {
+    const history = await driver("history");
+    if (epoch === sessionEpoch) historicalStops = history
+      .filter((row) => row.ended_at && Array.isArray(row.stops))
+      .flatMap((row) => row.stops);
+  } catch {
+    // Live measurements still work while the history endpoint is unavailable.
+  }
+  if (epoch === sessionEpoch && page === "route") renderRoute();
 }
 async function enter() {
   const id = ++sessionEpoch;
@@ -204,6 +222,7 @@ async function enter() {
   authMode = true;
   change("route");
   $("destination-status").textContent = destinationError;
+  if (!legacy) void loadBoardingHistory(id);
   if (legacy)
     msg(
       "O banco ainda usa a versão anterior. Seus passageiros e histórico estão disponíveis para consulta. O administrador precisa ativar a atualização para iniciar o rastreamento com acesso individual.",
@@ -252,6 +271,8 @@ $("exit").onclick = () =>
     destination = null;
     destinationReady = false;
     people = [];
+    historicalStops = [];
+    pace = null;
     legacy = null;
     resetLine();
     clearGPS("");
@@ -280,7 +301,8 @@ function telemetry() {
         ? "GPS atrasado"
         : "GPS atualizado";
   $("navigation-gps").textContent = gps && age <= 5
-    ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m"
+    ? "Precisão do GPS ±" + Math.round(gps.accuracy) + " m" +
+      (plan?.match?.snapped ? " · ajustado à rota" : "")
     : status;
   $("navigation-sync").textContent = !open || !gps ? "" : !navigator.onLine
     ? "GPS do motorista ativo · passageiros sem atualização"
@@ -293,6 +315,12 @@ function telemetry() {
     $("enable-compass").textContent = "Ativar bússola";
   }
 
+}
+function boardingEstimate() {
+  return averageBoarding([...historicalStops, ...(trip?.stops || [])]);
+}
+function routeMetrics(fix, stops, boarding = boardingEstimate()) {
+  return routeReadout(plan, fix, stops, { pace: paceFactor(pace, Date.now()), boarding: boarding ?? 0 });
 }
 function renderRoute() {
   const list = pendingStops(),
@@ -331,7 +359,8 @@ function renderRoute() {
       : "Nenhum passageiro cadastrado");
   $("next-address").textContent = p?.address || "";
   $("left").textContent = String(trip ? list.length : people.length);
-  const metrics = target && gps && routeReadout(plan, gps, navList),
+  const boarding = boardingEstimate();
+  const metrics = target && gps && routeMetrics(gps, navList, boarding),
     m = metrics?.stops[target?.id];
   $("remaining").textContent = formatDist(m?.m);
   $("eta").textContent = m ? eta(m.s) : "—";
@@ -339,6 +368,16 @@ function renderRoute() {
   $("guide-name").textContent = $("next-name").textContent;
   $("guide-distance").textContent = $("remaining").textContent;
   $("guide-eta").textContent = $("eta").textContent;
+  const fresh = gps && Date.now() - gpsTime <= 5000;
+  const step = fresh && m && plan?.match?.guidable ? nextManeuver(plan, plan.match) : null;
+  const guide = step ? maneuverText(step) : gps && !fresh ? "Aguardando GPS recente"
+    : target ? (plan?.match && !plan.match.guidable ? "Confirmando a posição na rota" : "Aguardando trajeto pelas ruas") : "Paradas concluídas";
+  if ($("maneuver-label").textContent !== guide) $("maneuver-label").textContent = guide;
+  $("maneuver-distance").textContent = step ? formatDist(step.distance) : "";
+  $("boarding-average").hidden = boarding == null;
+  if (boarding != null)
+    $("boarding-average").textContent = "Embarque médio · " + waitTime(boarding);
+
   $("road-status").textContent =
     roadHint ||
     (trip
@@ -422,6 +461,7 @@ async function ensureRoute(p) {
   if (existing) return;
   if (plan) {
     plan = null;
+    if (page === "route") setFix(gps);
     setLine(null);
     roadHint = "Recalculando o trajeto…";
   }
@@ -453,11 +493,22 @@ async function ensureRoute(p) {
       coordinates?.length >= 2 ? [coordinates] : [],
     );
     const complete = overview.length === stops.length;
-    plan = { target: next.id, first, legs, overview, progress: 0 };
+    plan = { target: next.id, first, legs, overview };
+    const match = trackLeg(plan, gps);
+    if (!match) {
+      plan = null;
+      roadHint = "A van mudou de posição. Recalculando o trajeto…";
+      return;
+    }
+    pace = collectPace(pace, gps, match);
     roadHint = complete
       ? "Trajeto pelas ruas · estimativa sem trânsito ao vivo."
       : "Trecho até o próximo embarque disponível. Parte da rota completa está indisponível.";
-    if (page === "route") setLine(first.coordinates, false, overview);
+    if (page === "route") {
+      setLine(first.coordinates, false, overview);
+      setFix(mappedFix(gps, match));
+      telemetry();
+    }
   } catch (e) {
     if (epoch === routeEpoch) {
       roadHint = e.message;
@@ -580,11 +631,13 @@ function acceptPosition(pos) {
   if (gap <= 20 && metres(coords(gps), coords(p)) > 55 * gap + Math.max(gps.accuracy, p.accuracy))
     return;
   gps = motionFromFix(gps, p);
+  const match = trackLeg(plan, gps);
+  pace = collectPace(pace, gps, match);
   gpsTime = timestamp;
   lastTimestamp = p.at;
   gpsNote = "";
   if (page === "route") {
-    setFix(gps);
+    setFix(mappedFix(gps, match));
     telemetry();
     renderRoute();
   }
@@ -603,7 +656,7 @@ function pump() {
     epoch = trackEpoch,
     t = trip;
   pendingFix = null;
-  const estimates = routeReadout(plan, p, pendingStops());
+  const estimates = routeMetrics(gps?.at === p.at ? gps : p, pendingStops());
   const work = (async () => {
     try {
       const data = await driver("gps", { ...p, trip: t.id, sender, estimates });
@@ -695,6 +748,7 @@ $("start").onclick = () =>
     adopt(opened);
     open = true;
     driverSyncedAt = Date.now();
+    pace = null;
     ending = false;
     trackEpoch++;
     resetLine();
@@ -757,6 +811,7 @@ $("end").onclick = () =>
         legacy = (await oldRecords()).history;
       } else await driver("close", { trip: trip.id });
       trip = null;
+      void loadBoardingHistory(sessionEpoch);
       ending = false;
       msg("Viagem finalizada e salva.");
       setPins(driverPins());
@@ -953,19 +1008,26 @@ async function writeRoster(opts) {
   $("add-person").disabled = true;
   $("refresh-list").disabled = true;
   try {
-    const v = await driver("roster", { ...opts, version });
-    version = v.version;
-    people = v.people;
+    for (const change of [].concat(opts)) {
+      const result = await driver("roster", { ...change, version });
+      version = result.version;
+      people = result.people;
+    }
     cancelForm();
     setPins(people);
     renderRoster();
     msg("Lista de passageiros salva no Supabase.");
   } catch (e) {
-    if (e.message.includes("outro aparelho")) {
-      const snap = await driver("snapshot");
-      adopt(snap);
+    if (Array.isArray(opts) || e.message.includes("outro aparelho")) {
+      const snapshot = await driver("snapshot").catch(() => null);
+      if (snapshot) adopt(snapshot);
       renderRoster();
       setPins(people);
+      if (Array.isArray(opts)) {
+        throw Error(snapshot
+          ? "A atualização foi interrompida. Confira a ordem salva e otimize novamente se necessário."
+          : "A conexão caiu ao salvar. Atualize a lista antes de tentar novamente.");
+      }
     }
     throw e;
   } finally {
@@ -1004,12 +1066,63 @@ $("refresh-list").onclick = () =>
     setPins(people);
     renderRoster();
   });
+$("optimize-order").onclick = () =>
+  run($("optimize-order"), async () => {
+    if (legacy || trip || rosterSaving || editId)
+      throw Error("Conclua a edição ou a viagem antes de otimizar os embarques.");
+    if (people.length > MAX_OPTIMIZED_STOPS)
+      throw Error("A otimização automática aceita até " + MAX_OPTIMIZED_STOPS + " passageiros.");
+    if (!navigator.geolocation) throw Error("Ative a localização para calcular a ordem a partir da van.");
+    const snapshot = people.slice(), initialVersion = version, epoch = sessionEpoch;
+    const current = () => (
+      epoch === sessionEpoch && page === "people" && !trip && !editId &&
+      !rosterSaving && version === initialVersion
+    );
+    msg("Buscando a posição da van para sugerir uma ordem…");
+    const fix = sample(await firstAccurateFix());
+    if (!current()) return;
+    if (!fix) throw Error("A posição do GPS venceu. Tente otimizar novamente.");
+    msg("Comparando a ordem dos embarques pelas ruas…");
+    const { order, seconds, originalSeconds } = await roads("optimize", {
+      origin: coords(fix),
+      stops: snapshot.map(coords),
+      destination: destination ? coords(destination) : null,
+    });
+    if (!current()) return;
+    if (order.every((index, i) => index === i)) {
+      msg("A busca não encontrou uma ordem mais rápida. A lista atual foi mantida.");
+      return;
+    }
+    msg("");
+    const proposed = order.map((i) => snapshot[i]);
+    const confirmed = await modal("Ordem sugerida", (body) => {
+      el("p", Number.isFinite(originalSeconds)
+        ? "Tempo de direção estimado: " + eta(originalSeconds) + " → " + eta(seconds) + "."
+        : "Trajeto estimado de " + eta(seconds) + ".", body);
+      const list = el("ol", "", body);
+      list.className = "order-preview";
+      proposed.forEach((stop) => el("li", stop.name, list));
+      if (destination) el("p", "Destino final após os embarques: " + destination.address, body);
+    }, "Salvar ordem");
+    if (!confirmed || !current()) return;
+    const working = snapshot.slice(), moves = [];
+    proposed.forEach((stop, order) => {
+      const index = working.indexOf(stop);
+      if (index === order) return;
+      working.splice(index, 1);
+      working.splice(order, 0, stop);
+      moves.push({ op: "move", id: stop.id, order: order + 1 });
+    });
+    await writeRoster(moves);
+    msg("Ordem de embarque otimizada e salva.");
+  });
 function renderRoster() {
   disposeRosterDrag?.();
   disposeRosterDrag = null;
   const out = $("roster");
   out.replaceChildren();
   $("add-person").hidden = Boolean(legacy || trip);
+  $("optimize-order").hidden = Boolean(legacy || trip) || people.length < 2;
   $("share").hidden = ending || !trip?.share_id || shortCodes !== false;
   if (legacy)
     el(
@@ -1689,6 +1802,8 @@ setInterval(() => {
     );
   }
   if (page === "rider" || page === "route") telemetry();
+  if (page === "route" && open && gps && Date.now() - gpsTime > 5000)
+    renderRoute();
   if (open && gps && routeStops().length && !plan && Date.now() >= routeRetry)
     ensureRoute(gps);
 }, 1000);

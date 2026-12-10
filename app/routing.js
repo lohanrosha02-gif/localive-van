@@ -1,4 +1,4 @@
-import { along } from "./roads.js?v=20261208";
+import { locateOnLeg, prepareLeg } from "./navigation.js?v=1";
 let worker,
   seq = 0;
 const jobs = new Map();
@@ -15,7 +15,7 @@ function disconnect(error, instance = worker) {
 export async function roads(type, params) {
   if (!worker) {
     const instance = new Worker(
-      new URL("./roads-worker.js?v=20261208-mapa", import.meta.url),
+      new URL("./roads-worker.js?v=20261209-nav", import.meta.url),
       {
         type: "module",
       },
@@ -57,26 +57,21 @@ export async function roads(type, params) {
     }
   });
 }
-export function routeReadout(plan, p, stops) {
-  if (!plan || !p || plan.target !== stops[0]?.id) return null;
-  const at = along(
-    plan.first.coordinates,
-    [p.longitude, p.latitude],
-    plan.progress,
-  );
-  if (!at || at.d > 65) return null;
-  plan.progress = Math.max(plan.progress, at.position);
-  const distance = Math.min(plan.first.distance, at.remaining),
-    duration = plan.first.distance
-      ? (plan.first.duration * distance) / plan.first.distance
-      : 0;
-  let m = distance,
-    s = duration;
+export function routeReadout(plan, fix, stops, { pace = 1, boarding = 0 } = {}) {
+  if (!plan || !fix || plan.target !== stops[0]?.id) return null;
+  const time = Date.parse(fix.at || fix.updated_at);
+  const match = plan.observedAt === time && Number.isFinite(time)
+    ? plan.match : locateOnLeg(plan.first, fix, null, plan.prepared ??= prepareLeg(plan.first));
+  if (!match) return null;
+  let m = match.remaining,
+    s = match.seconds * pace;
   const all = {};
   for (let i = 0; i < Math.min(stops.length, plan.legs.length); i++) {
     if (i) {
+      const prior = stops[i - 1];
+      const wait = prior.arrived_at ? Number(prior.wait_s ?? 0) : 0;
       m += plan.legs[i].distance;
-      s += plan.legs[i].duration;
+      s += plan.legs[i].duration * pace + Math.max(0, boarding - (Number.isFinite(wait) ? wait : 0));
     }
     all[stops[i].id] = { m: Math.round(m), s: Math.round(s) };
   }

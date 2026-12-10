@@ -1,0 +1,75 @@
+name: Atualizar malha de Campina Grande
+
+on:
+  schedule:
+    - cron: '37 10 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/update-roads.yml
+      - scripts/build-roads.py
+
+permissions:
+  contents: read
+concurrency:
+  group: campina-road-update
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Gerar malha a partir do extrato oficial
+        run: |
+          curl --fail --location --retry 2 --max-time 300 \
+            https://download.geofabrik.de/south-america/brazil/nordeste-latest.osm.pbf \
+            --output "$RUNNER_TEMP/nordeste.pbf"
+          python -m pip install osmium==4.3.2
+          python scripts/build-roads.py "$RUNNER_TEMP/nordeste.pbf" "$RUNNER_TEMP/campina.json.gz"
+      - name: Validar e publicar somente os dados
+        run: |
+          if git ls-remote --exit-code --heads origin road-data; then
+            git fetch origin road-data
+            git worktree add --detach "$RUNNER_TEMP/road-data" FETCH_HEAD
+            previous="$RUNNER_TEMP/road-data/data/campina.json.gz"
+          else
+            git worktree add --detach "$RUNNER_TEMP/road-data" HEAD
+            previous="data/campina.json.gz"
+          fi
+          python - "$previous" "$RUNNER_TEMP/campina.json.gz" <<'PY'
+          import datetime
+          import gzip
+          import json
+          import sys
+
+          def load(path):
+              with gzip.open(path, 'rt', encoding='utf-8') as stream:
+                  return json.load(stream)
+
+          old, new = map(load, sys.argv[1:])
+          time = datetime.datetime.fromisoformat
+          assert time(new['timestamp']) >= time(old['timestamp']), 'Extrato mais antigo que a malha atual'
+          assert new['bounds'] == old['bounds'], 'O recorte de Campina Grande mudou'
+          for key in ('nodes', 'ways'):
+              assert len(new[key]) >= .9 * len(old[key]), f'A cobertura de {key} caiu mais de 10%'
+          PY
+          cp "$RUNNER_TEMP/campina.json.gz" data/campina.json.gz
+          node --test tests/roads.test.js tests/roads-worker.test.js
+          cd "$RUNNER_TEMP/road-data"
+          install -D "$RUNNER_TEMP/campina.json.gz" data/campina.json.gz
+          git add data/campina.json.gz
+          if git diff --cached --quiet && git ls-remote --exit-code --heads origin road-data; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --allow-empty -m "Atualizar malha de Campina Grande"
+          git push origin HEAD:refs/heads/road-data

@@ -1,5 +1,10 @@
 // Routing uses OSM node connectivity. Crossing lines without a shared node stay separate.
 const R = Math.PI / 180;
+export function bearing(a, b) {
+  const y = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * R);
+  return (Math.atan2(y, b[1] - a[1]) / R + 360) % 360;
+}
+export const angleDifference = (a, b) => ((a - b + 540) % 360) - 180;
 export function metres(a, b) {
   const lat = (b[1] - a[1]) * R,
     lng = (b[0] - a[0]) * R;
@@ -98,7 +103,7 @@ export class RoadNetwork {
       this.turns.get(key).push({ to, rule });
     }
     this.depth = Math.max(1, ...this.via.map((q) => q.path.length));
-    for (const [way, dir, speed, name, seq] of data.ways) {
+    for (const [way, dir, speed, name, seq, roundabout] of data.ways) {
       const label = data.names[name];
       if (label && !this.names.has(label))
         this.names.set(label, this.points[seq[seq.length >> 1]]);
@@ -109,7 +114,7 @@ export class RoadNetwork {
           b = this.points[v],
           m = metres(a, b);
         if (!m) continue;
-        const edge = { u, v, way, dir, m, sec: m / (speed / 3.6) };
+        const edge = { u, v, way, dir, m, sec: m / (speed / 3.6), label, roundabout };
         if (dir >= 0) this.edges[u].push({ edge, node: v });
         if (dir <= 0) this.edges[v].push({ edge, node: u });
         for (
@@ -232,24 +237,26 @@ export class RoadNetwork {
       open = new Heap();
     let finish = null,
       bestSec = Infinity;
-    function result(item, tail, m, sec) {
+    function result(item, m, sec) {
       if (sec < bestSec) {
         bestSec = sec;
-        finish = { item, tail, m, sec };
+        finish = { item, m, sec };
       }
     }
     if (src.e === dst.e) {
       const diff = dst.u - src.u;
       if (diff === 0 || (diff > 0 ? src.e.dir >= 0 : src.e.dir <= 0))
-        result(null, [], src.e.m * Math.abs(diff), src.e.sec * Math.abs(diff));
+        result(null, src.e.m * Math.abs(diff), src.e.sec * Math.abs(diff));
     }
-    const add = (node, prev, way, hist, parent, m, sec) => {
+    const add = (node, prev, edge, hist, parent, m, sec) => {
+      const { way } = edge;
       const key = node + "/" + prev + "/" + hist.join(".");
       if (sec >= (best.get(key) ?? Infinity) || sec >= bestSec) return;
       best.set(key, sec);
       open.add({
         node,
         prev,
+        edge,
         way,
         hist,
         parent,
@@ -263,7 +270,7 @@ export class RoadNetwork {
       add(
         src.e.v,
         src.e.u,
-        src.e.way,
+        src.e,
         [src.e.way],
         null,
         src.e.m * (1 - src.u),
@@ -273,7 +280,7 @@ export class RoadNetwork {
       add(
         src.e.u,
         src.e.v,
-        src.e.way,
+        src.e,
         [src.e.way],
         null,
         src.e.m * src.u,
@@ -289,7 +296,7 @@ export class RoadNetwork {
         const turn = node === cur.prev ? 18 : e.way === cur.way ? 0 : 2;
         if (e === dst.e) {
           const f = cur.node === e.u ? dst.u : 1 - dst.u;
-          result(cur, [], cur.m + e.m * f, cur.sec + turn + e.sec * f);
+          result(cur, cur.m + e.m * f, cur.sec + turn + e.sec * f);
         }
         const hist =
           e.way === cur.way
@@ -298,7 +305,7 @@ export class RoadNetwork {
         add(
           node,
           cur.node,
-          e.way,
+          e,
           hist,
           cur,
           cur.m + e.m,
@@ -311,11 +318,20 @@ export class RoadNetwork {
         "Nenhum trajeto pelas ruas conecta esses pontos. Confira o embarque.",
       );
     const middle = [];
-    for (let c = finish.item; c; c = c.parent) middle.push(pts[c.node]);
+    for (let c = finish.item; c; c = c.parent) middle.push(c);
+    middle.reverse();
+    const coordinates = [src.xy, ...middle.map((c) => pts[c.node]), dst.xy];
+    const edges = [...middle.map((c) => c.edge), dst.e];
+    const segmentSeconds = [
+      ...middle.map((c) => c.sec - (c.parent?.sec ?? 0)),
+      finish.sec - (finish.item?.sec ?? 0),
+    ];
     return {
-      coordinates: [src.xy, ...middle.reverse(), dst.xy],
+      coordinates,
       distance: finish.m,
       duration: finish.sec,
+      segmentSeconds,
+      turns: instructions(coordinates, edges),
     };
   }
 }
@@ -331,4 +347,44 @@ export function along(line, p, from = 0) {
     total += m;
   }
   return best && { ...best, remaining: Math.max(0, total - best.position) };
+}
+
+// Instructions refer to the actual directed edges in the route, including
+// transitions between different ways that have the same street name.
+function instructions(points, edges) {
+  const segments = [];
+  let distance = 0;
+  for (let i = 0; i < edges.length; i++) {
+    const start = points[i], end = points[i + 1];
+    const length = metres(start, end);
+    if (length < 0.5) continue;
+    segments.push({ start, end, length, edge: edges[i], at: distance });
+    distance += length;
+  }
+  const steps = [];
+  for (let i = 1; i < segments.length; i++) {
+    const before = segments[i - 1], after = segments[i];
+    if (before.edge.roundabout || after.edge.roundabout) {
+      if (!before.edge.roundabout)
+        steps.push({ at: after.at, kind: "roundabout", street: "" });
+      else if (!after.edge.roundabout)
+        steps.push({ at: after.at, kind: "exit", street: after.edge.label || "" });
+      continue;
+    }
+    const from = segments[i - 2], to = segments[i + 1];
+    const incoming = before.length < 9 && from?.edge.way === before.edge.way
+      ? from.start : before.start;
+    const outgoing = after.length < 9 && to?.edge.way === after.edge.way
+      ? to.end : after.end;
+    const turn = angleDifference(bearing(after.start, outgoing), bearing(incoming, before.end));
+    const sameStreet = before.edge.way === after.edge.way ||
+      (after.edge.label && before.edge.label === after.edge.label);
+    if (Math.abs(turn) < 32 || (sameStreet && Math.abs(turn) < 165)) continue;
+    steps.push({
+      at: after.at,
+      kind: Math.abs(turn) >= 165 && sameStreet ? "uturn" : turn > 0 ? "right" : "left",
+      street: after.edge.label || "",
+    });
+  }
+  return steps;
 }
