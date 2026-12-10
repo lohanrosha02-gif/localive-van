@@ -93,6 +93,8 @@ export const driver = async (op, a = {}) =>
     access: await token(),
     body: { op, a },
   });
+export const notification = (op, a) =>
+  request("/rest/v1/rpc/van_notification", { body: { op, a } });
 export const passenger = (op, a) =>
   request("/rest/v1/rpc/van_passenger", { body: { op, a } });
 export const passengerWithCode = (code) =>

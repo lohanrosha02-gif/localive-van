@@ -247,10 +247,11 @@
               <div><small>Paradas antes</small><b id="rider-before">—</b></div>
             </div>
           </div>
-          <button id="enable-push" class="primary">
-            Ativar avisos de chegada
+          <button id="enable-push" type="button" class="primary" hidden>
+            Ativar notificações uma única vez
           </button>
-          <p class="detail" id="push-status"></p>
+          <p class="detail" id="push-status" role="status"></p>
+          <button id="disable-push" type="button" hidden>Desativar notificações</button>
         </section>
         <div id="feedback" role="status" aria-live="polite"></div>
       </section>
@@ -345,6 +346,6 @@
       </form>
     </dialog>
     <script src="./app/vendor/leaflet.js"></script>
-    <script type="module" src="./app/main.js?v=pretrip-route-1"></script>
+    <script type="module" src="./app/main.js?v=push-permanent-1"></script>
   </body>
 </html>

@@ -12,7 +12,8 @@ import {
   passengerWithCode,
   passengerCodes,
   passengerWaiting,
-} from "./api.js?v=pre-embarque-1";
+  notification,
+} from "./api.js?v=push-permanent-1";
 import {
   $,
   el,
@@ -120,7 +121,7 @@ let riderRoute = null, riderRouteTask = null, riderRouteEpoch = 0, riderRouteRet
 let regPromise;
 const sw = () =>
   (regPromise ||= navigator.serviceWorker
-    .register("./sw.js", { scope: "./" })
+    .register("./sw.js?v=push-permanent-1", { scope: "./" })
     .then(() => navigator.serviceWorker.ready)
     .catch((e) => {
       regPromise = null;
@@ -271,7 +272,6 @@ $("exit").onclick = () =>
       throw Error("Finalize a viagem antes de sair deste aparelho.");
     if (authMode) await logout();
     else {
-      await unbind();
       forgetPickupAccess();
     }
     ++sessionEpoch;
@@ -1396,6 +1396,8 @@ function resetViewer() {
   pushOn = false;
   $("approach").hidden = true;
   $("push-status").textContent = "";
+  $("enable-push").hidden = true;
+  $("disable-push").hidden = true;
   $("pickup-code").value = "";
   showJoinMode();
 }
@@ -1490,6 +1492,7 @@ $("pickup-form").onsubmit = (event) => {
   });
 };
 function showWaitingPassenger(result) {
+  const entering = page !== "rider";
   const stop = result.view.stop;
   const changedPoint = own?.latitude !== stop.latitude || own?.longitude !== stop.longitude
     || own?.pickup_order !== stop.pickup_order || own?.name !== stop.name;
@@ -1504,8 +1507,8 @@ function showWaitingPassenger(result) {
     own = stop;
     change("rider");
   } else if (changedPoint) setPins([stop]);
-  $("enable-push").hidden = true;
   applyView(result.view);
+  if (entering) void checkPushEnrollment();
 }
 async function openPassenger(a, epoch, data = null, start = performance.now()) {
   const v = data || await passenger("view", a);
@@ -1522,54 +1525,78 @@ async function openPassenger(a, epoch, data = null, start = performance.now()) {
     history.replaceState(null, "", appURL);
   } else history.replaceState(null, "", invite(a.van, a.passenger, a.code));
   change("rider");
-  $("enable-push").hidden = false;
   applyView(v, performance.now() - start);
   schedulePoll(1200);
-  if ("serviceWorker" in navigator && window.Notification?.permission === "granted") {
-    try {
-      const registration = await sw();
-      const sub = await registration.pushManager?.getSubscription();
-      if (!sub || epoch !== viewEpoch) return;
-      await passenger("subscribe", { ...a, subscription: sub.toJSON() });
-      if (epoch !== viewEpoch) return;
-      await bind(registration, v.trip, a.passenger);
-      if (epoch !== viewEpoch) return;
-      pushOn = true;
-      setPushStatus("Avisos push ativos neste aparelho.");
-    } catch {}
-  }
+  void checkPushEnrollment();
 }
+const pushSupported = () => "Notification" in window &&
+  "serviceWorker" in navigator && "PushManager" in window;
+const pushCredentials = () => waitingTicket ? { ticket: waitingTicket } : { access };
+const pushPrompt = "Ative uma única vez para receber avisos de chegada nas próximas viagens, mesmo com o site fechado.";
+const pushActive = "Avisos ativos neste aparelho para as próximas viagens. Não precisa ativar novamente.";
 function setPushStatus(t) {
   $("push-status").textContent = t;
-  $("enable-push").hidden = false;
-  $("enable-push").textContent = pushOn
-    ? "Verificar avisos de chegada"
-    : "Ativar avisos de chegada";
+  $("enable-push").hidden = pushOn;
+  $("disable-push").hidden = !pushOn;
 }
-function bind(reg, tripId, passId) {
+async function bind(reg, passId) {
+  // A newly installed service worker may still be activating.
+  const next = reg.installing || reg.waiting;
+  if (next && next.state !== "activated") {
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 4000);
+      next.addEventListener("statechange", function changed() {
+        if (next.state === "activated" || next.state === "redundant") {
+          clearTimeout(timer);
+          next.removeEventListener("statechange", changed);
+          resolve();
+        }
+      });
+    });
+  }
   return new Promise((resolve, reject) => {
-    const ch = new MessageChannel(),
-      timeout = setTimeout(
-        () => reject(Error("O serviço de avisos não respondeu.")),
-        3500,
-      );
-    ch.port1.onmessage = () => {
+    const ch = new MessageChannel();
+    const timeout = setTimeout(() => { ch.port1.close(); reject(Error("Não foi possível atualizar os avisos. Recarregue a página.")); }, 3500);
+    ch.port1.onmessage = ({ data }) => {
       clearTimeout(timeout);
       ch.port1.close();
-      resolve();
+      if (data?.persistent === true) resolve();
+      else reject(Error("Atualize a página para concluir a ativação dos avisos."));
     };
-    reg.active.postMessage({ type: "bind", trip: tripId, passenger: passId }, [
-      ch.port2,
-    ]);
+    if (!reg.active) { clearTimeout(timeout); ch.port1.close(); reject(Error("Serviço de avisos indisponível.")); return; }
+    reg.active.postMessage({ type: "bind", persistent: true, passenger: passId }, [ch.port2]);
   });
 }
-async function unbind() {
+let pushCheckSerial = 0;
+async function checkPushEnrollment() {
+  const epoch = viewEpoch, id = own?.id, credentials = pushCredentials(), serial = ++pushCheckSerial;
+  if (!id) return;
+  const current = () => serial === pushCheckSerial && epoch === viewEpoch && page === "rider" && own?.id === id;
+  pushOn = false;
+  setPushStatus(pushPrompt);
+  if (!pushSupported()) {
+    setPushStatus("No iPhone compatível, adicione o LobiDrive à Tela de Início para ativar os avisos. Em outros aparelhos, use um navegador compatível.");
+    return;
+  }
+  if (Notification.permission === "denied") {
+    setPushStatus("Notificações bloqueadas. Permita nos ajustes do navegador ou do aparelho.");
+    return;
+  }
+  if (Notification.permission !== "granted") return;
   try {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    registration?.active?.postMessage({ type: "unbind" });
-    const sub = await registration?.pushManager?.getSubscription();
-    if (sub) await sub.unsubscribe();
-  } catch {}
+    const reg = await sw();
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub || !current()) return;
+    const result = await notification("status", { ...credentials, endpoint: sub.endpoint });
+    if (!current()) return;
+    if (!result?.active) return;
+    await bind(reg, id);
+    if (!current()) return;
+    pushOn = true;
+    setPushStatus(pushActive);
+  } catch {
+    if (current()) setPushStatus("Não foi possível verificar os avisos. Toque em ativar para tentar novamente.");
+  }
 }
 function tone() {
   if (!audio || audio.state !== "running") return;
@@ -1602,57 +1629,62 @@ function notifyVisual(at, allowSound) {
 }
 $("enable-push").onclick = () =>
   run($("enable-push"), async () => {
+    const epoch = viewEpoch, id = own?.id;
+    if (!id || (!access && !waitingTicket)) throw Error("Entre com seu código individual.");
+    ++pushCheckSerial;
+    const current = () => epoch === viewEpoch && page === "rider" && own?.id === id;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
-      if (Audio) {
-        audio ||= new Audio();
-        await audio.resume();
-      }
+      if (Audio) { audio ||= new Audio(); void audio.resume().catch(() => {}); }
     } catch {}
-    if (
-      !("Notification" in window) ||
-      !("serviceWorker" in navigator) ||
-      !("PushManager" in window)
-    ) {
-      setPushStatus(
-        "Aviso visual e som disponíveis com a página aberta. No iPhone compatível, adicione o site à Tela de Início para ativar o push.",
-      );
+    if (!pushSupported()) {
+      setPushStatus("No iPhone compatível, adicione o site à Tela de Início. Use um navegador compatível para receber avisos.");
       return;
     }
-    const permission = await Notification.requestPermission();
+    const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (!current()) return;
     if (permission !== "granted") {
-      setPushStatus(
-        "Avisos visuais ativos nesta página. Para receber push, permita notificações nos ajustes do navegador.",
-      );
+      setPushStatus("Permita notificações nos ajustes do navegador para receber avisos com o site fechado.");
       return;
     }
-    const registration = await sw(),
-      { key } = await push("key", { access });
-    const bytes = Uint8Array.from(
-      atob(key.replace(/-/g, "+").replace(/_/g, "/")),
-      (c) => c.charCodeAt(0),
-    );
+    const registration = await sw();
+    const { key } = await notification("key", pushCredentials());
+    if (!current()) return;
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
     let sub = await registration.pushManager.getSubscription();
     if (sub) {
       const existing = new Uint8Array(sub.options.applicationServerKey || []);
-      if (
-        existing.length !== bytes.length ||
-        existing.some((x, i) => x !== bytes[i])
-      ) {
+      if (existing.length !== bytes.length || existing.some((x, i) => x !== bytes[i])) {
         await sub.unsubscribe();
         sub = null;
       }
     }
-    sub ||= await registration.pushManager.subscribe({
-      applicationServerKey: bytes,
-      userVisibleOnly: true,
-    });
-    await passenger("subscribe", { ...access, subscription: sub.toJSON() });
-    await bind(registration, viewerData.trip, access.passenger);
+    sub ||= await registration.pushManager.subscribe({ applicationServerKey: bytes, userVisibleOnly: true });
+    if (!current()) return;
+    await bind(registration, id);
+    if (!current()) return;
+    const result = await notification("subscribe", { ...pushCredentials(), subscription: sub.toJSON() });
+    if (!current()) return;
+    if (!result?.active) throw Error("O servidor não confirmou a ativação dos avisos.");
     pushOn = true;
-    setPushStatus(
-      "Avisos push ativos neste aparelho. O som e a vibração seguem os ajustes do sistema.",
-    );
+    setPushStatus(pushActive);
+  });
+$("disable-push").onclick = () =>
+  run($("disable-push"), async () => {
+    const epoch = viewEpoch, id = own?.id;
+    if (!id) return;
+    if (!await modal("Desativar avisos neste aparelho?", b => el("p", "Você deixará de receber avisos de chegada nas próximas viagens.", b), "Desativar")) return;
+    if (epoch !== viewEpoch || own?.id !== id) return;
+    ++pushCheckSerial;
+    const reg = await sw(), sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await notification("disable", { ...pushCredentials(), endpoint: sub.endpoint });
+      await sub.unsubscribe().catch(() => {});
+    }
+    reg.active?.postMessage({ type: "unbind" });
+    if (epoch !== viewEpoch || own?.id !== id) return;
+    pushOn = false;
+    setPushStatus("Avisos desativados neste aparelho. Você pode ativá-los novamente quando quiser.");
   });
 navigator.serviceWorker?.addEventListener("message", (e) => {
   if (
@@ -1814,7 +1846,6 @@ async function poll() {
     renderRider();
     msg(e.message);
     if (e.message.includes("encerrada") || e.message.includes("corresponde")) {
-      await unbind();
       resetViewer();
       forgetPickupAccess();
       setPins([]);

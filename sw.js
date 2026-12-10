@@ -29,14 +29,15 @@ self.addEventListener("message", (e) => {
         if (e.data.type === "bind")
           s.put(
             {
-              trip: e.data.trip,
+              trip: e.data.persistent ? null : e.data.trip,
+              persistent: e.data.persistent === true,
               passenger: e.data.passenger,
-              url: e.source.url,
+              url: e.data.persistent ? self.registration.scope : e.source.url,
             },
             "binding",
           );
         else s.delete("binding");
-      }).then(() => e.ports[0]?.postMessage(true)),
+      }).then(() => e.ports[0]?.postMessage(e.data.persistent ? { persistent: true } : true)),
     );
   }
 });
@@ -55,7 +56,7 @@ self.addEventListener("push", (e) =>
         const q = s.get("binding");
         q.onsuccess = () => {
           const b = q.result;
-          if (!b || b.trip !== data.trip || b.passenger !== data.passenger)
+          if (!b || b.passenger !== data.passenger || (!b.persistent && b.trip !== data.trip))
             return;
           const last = s.get("last");
           last.onsuccess = () => {
@@ -99,7 +100,7 @@ self.addEventListener("notificationclick", (e) => {
         q.onsuccess = () => done(q.result);
       });
       const url =
-        b && b.trip + "/" + b.passenger === e.notification.data?.event
+        b && (b.persistent ? e.notification.data?.event?.endsWith("/" + b.passenger) : b.trip + "/" + b.passenger === e.notification.data?.event)
           ? b.url
           : self.registration.scope;
       const windows = await clients.matchAll({
